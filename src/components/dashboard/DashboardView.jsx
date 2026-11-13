@@ -35,7 +35,8 @@ import {
   Wind,
   Share2,
   Link2,
-  Check
+  Check,
+  Building2
 } from 'lucide-react';
 import { Line, Doughnut } from 'react-chartjs-2';
 import {
@@ -58,6 +59,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { formatTrafficMbps } from '../../utils/trafficFormat';
 import { SiteBadge } from '../devices/SiteBadge';
+import { UNASSIGNED_SITE_ID } from '../../services/siteUtils';
 
 export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }) {
   const { scopedDevices: devices, devices: allDevices, sites, selectedSiteId, setSelectedSiteId, deviceStats } = useDevices();
@@ -83,7 +85,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         document.execCommand('copy');
         document.body.removeChild(textArea);
         setCopiedShareLink(true);
-        showToast('success', 'คัดลอกลิงก์สำเร็จ!', 'นำลิงก์นี้ไปเปิดดูบนหน้าจอ TV หรือเครื่องอื่นได้ทันทีโดยไม่ต้องล็อกอิน (โหมดดูอย่างเดียว)');
+        showToast('success', 'คัดลอกลิงก์สำเร็จ!', 'นำลิงก์นี้ไปเปิดดูบนหน้าจอ TV หรือเครื่องอื่นได้ทันทีโดยไม่ต้องล็อกอิน ');
         setTimeout(() => setCopiedShareLink(false), 3000);
       } catch (e) {
         showToast('info', 'ลิงก์สำหรับแชร์แดชบอร์ด', text);
@@ -94,7 +96,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
       navigator.clipboard.writeText(shareUrl)
         .then(() => {
           setCopiedShareLink(true);
-          showToast('success', 'คัดลอกลิงก์สำเร็จ!', 'นำลิงก์นี้ไปเปิดดูบนหน้าจอ TV หรือเครื่องอื่นได้ทันทีโดยไม่ต้องล็อกอิน (โหมดดูอย่างเดียว)');
+          showToast('success', 'คัดลอกลิงก์สำเร็จ!', 'นำลิงก์นี้ไปเปิดดูบนหน้าจอ TV หรือเครื่องอื่นได้ทันทีโดยไม่ต้องล็อกอิน ');
           setTimeout(() => setCopiedShareLink(false), 3000);
         })
         .catch(() => copyFallback(shareUrl));
@@ -181,8 +183,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
   // NOC Micro Matrix Filter & Modal State
   const [selectedMatrixDevice, setSelectedMatrixDevice] = useState(null);
   const [matrixSearch, setMatrixSearch] = useState('');
-  const [matrixStatusFilter, setMatrixStatusFilter] = useState('all'); // 'all', 'online', 'offline'
-  const [matrixCategoryFilter, setMatrixCategoryFilter] = useState('all');
+  const [matrixStatusFilter, setMatrixStatusFilter] = useState('all'); // 'all', 'switch', 'online', 'offline'
 
   // Helper for Device Icon
   const getDeviceIcon = useCallback((category, type) => {
@@ -240,10 +241,15 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
           const isSw = d.isCore || d.isNetwork || type.includes('switch') || cat === 'network' || cat.includes('switch') || name.includes('-sw') || name.includes('switch');
           if (!isSw) return false;
         }
-        if (matrixCategoryFilter !== 'all' && (d.category || d.type || '').toLowerCase() !== matrixCategoryFilter.toLowerCase()) return false;
         if (matrixSearch.trim()) {
           const q = matrixSearch.toLowerCase();
-          return (d.name || '').toLowerCase().includes(q) || (d.ip || '').includes(q) || (d.vendor || '').toLowerCase().includes(q);
+          return (
+            (d.name || '').toLowerCase().includes(q) ||
+            (d.ip || '').includes(q) ||
+            (d.vendor || '').toLowerCase().includes(q) ||
+            (d.siteMeta?.name || '').toLowerCase().includes(q) ||
+            (d.siteMeta?.code || '').toLowerCase().includes(q)
+          );
         }
         return true;
       })
@@ -255,17 +261,17 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         if (a.state === 'online' && b.state === 'warning') return 1;
         return (b.totalTraffic || 0) - (a.totalTraffic || 0);
       });
-  }, [devices, deviceTrafficMap, matrixStatusFilter, matrixCategoryFilter, matrixSearch]);
+  }, [devices, deviceTrafficMap, matrixStatusFilter, matrixSearch]);
 
-  // Unique categories for Micro-Matrix filter
-  const matrixCategories = useMemo(() => {
-    const s = new Set();
-    devices.forEach(d => {
-      const c = d.category || d.type;
-      if (c) s.add(c);
+  // Device counts per site for Matrix Site Dropdown
+  const siteDeviceCounts = useMemo(() => {
+    const counts = { [UNASSIGNED_SITE_ID]: 0 };
+    allDevices.forEach((d) => {
+      const sid = d.siteId && sites.some((s) => s.id === d.siteId) ? d.siteId : UNASSIGNED_SITE_ID;
+      counts[sid] = (counts[sid] || 0) + 1;
     });
-    return Array.from(s);
-  }, [devices]);
+    return counts;
+  }, [allDevices, sites]);
 
   // Query live Prometheus traffic data and per-device traffic via Server-Sent Events (SSE)
   useEffect(() => {
@@ -1249,26 +1255,51 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               </button>
             </div>
 
-            {/* Category Dropdown */}
-            <select
-              value={matrixCategoryFilter}
-              onChange={(e) => setMatrixCategoryFilter(e.target.value)}
+            {/* Site Filter Dropdown */}
+            <div
               style={{
-                padding: '4px 8px',
-                fontSize: 11,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '3px 8px',
                 borderRadius: 'var(--radius-sm)',
-                background: 'rgba(15, 23, 42, 0.9)',
-                border: '1px solid var(--border)',
-                color: 'var(--text-secondary)',
-                outline: 'none',
-                cursor: 'pointer',
+                background: selectedSiteId !== 'all' ? 'rgba(0, 212, 255, 0.12)' : 'rgba(15, 23, 42, 0.9)',
+                border: `1px solid ${selectedSiteId !== 'all' ? 'rgba(0, 212, 255, 0.4)' : 'var(--border)'}`,
               }}
+              title="กรองอุปกรณ์ตาม Site งาน / โรงงาน"
             >
-              <option value="all">ทุกหมวดหมู่</option>
-              {matrixCategories.map(c => (
-                <option key={c} value={c}>{c.toUpperCase()}</option>
-              ))}
-            </select>
+              <Building2 size={12} color={selectedSiteId !== 'all' ? 'var(--primary)' : 'var(--text-muted)'} />
+              <select
+                value={selectedSiteId}
+                onChange={(e) => setSelectedSiteId(e.target.value)}
+                aria-label="กรองอุปกรณ์ใน Matrix ตาม Site งาน"
+                style={{
+                  padding: '1px 2px',
+                  fontSize: 11,
+                  fontWeight: selectedSiteId !== 'all' ? 700 : 500,
+                  background: 'transparent',
+                  border: 'none',
+                  color: selectedSiteId !== 'all' ? 'var(--primary)' : 'var(--text-secondary)',
+                  outline: 'none',
+                  cursor: 'pointer',
+                  maxWidth: 165,
+                }}
+              >
+                <option value="all" style={{ background: '#0b1120', color: '#f8fafc' }}>
+                  ทุก Site งาน ({allDevices.length})
+                </option>
+                {sites.map((s) => (
+                  <option key={s.id} value={s.id} style={{ background: '#0b1120', color: '#f8fafc' }}>
+                    {s.code ? `[${s.code}] ` : ''}{s.name} ({siteDeviceCounts[s.id] || 0})
+                  </option>
+                ))}
+                {siteDeviceCounts[UNASSIGNED_SITE_ID] > 0 && (
+                  <option value={UNASSIGNED_SITE_ID} style={{ background: '#0b1120', color: '#94a3b8' }}>
+                    ยังไม่ระบุ Site ({siteDeviceCounts[UNASSIGNED_SITE_ID]})
+                  </option>
+                )}
+              </select>
+            </div>
 
             {/* Search Input */}
             <div style={{ position: 'relative', flex: '1 1 130px', minWidth: 110, maxWidth: 220 }}>
