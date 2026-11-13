@@ -57,9 +57,10 @@ import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { formatTrafficMbps } from '../../utils/trafficFormat';
+import { SiteBadge } from '../devices/SiteBadge';
 
 export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }) {
-  const { devices, deviceStats } = useDevices();
+  const { scopedDevices: devices, devices: allDevices, sites, selectedSiteId, setSelectedSiteId, deviceStats } = useDevices();
   const { activeAlerts, criticalCount } = useAlerts();
   const { promClient, settings } = useSettings();
   const { showToast } = useToast();
@@ -621,7 +622,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
       </div>
 
       {/* Empty State Onboarding Banner */}
-      {devices.length === 0 && (
+      {allDevices.length === 0 ? (
         <div
           className="panel"
           style={{
@@ -680,6 +681,31 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               </button>
             )}
           </div>
+        </div>
+      ) : devices.length === 0 && (
+        <div
+          className="panel"
+          style={{
+            padding: '16px 22px',
+            border: '1px solid rgba(245, 158, 11, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+            ไม่พบอุปกรณ์ใน Site ที่กำลังกรองอยู่ ({sites.find(s => s.id === selectedSiteId)?.name || 'ยังไม่ระบุ Site'})
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedSiteId('all')}
+            className="btn btn-secondary"
+            style={{ fontSize: 12, padding: '6px 12px' }}
+          >
+            แสดงทุกโรงงาน (All Sites)
+          </button>
         </div>
       )}
 
@@ -861,6 +887,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                   <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: 18, fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
                     {selectedMatrixDevice.name || selectedMatrixDevice.ip}
                   </h3>
+                  <SiteBadge siteMeta={selectedMatrixDevice.siteMeta} compact />
                   {/* Switch Health Badge */}
                   {selectedMatrixDevice.isOnline ? (
                     selectedMatrixDevice.switchHealth === 'critical' ? (

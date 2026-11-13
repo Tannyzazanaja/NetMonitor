@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Activity, Radio, Shield, Clock, CheckCircle2, AlertCircle, User, LogOut, Menu } from 'lucide-react';
+import { Activity, Radio, Shield, Clock, CheckCircle2, AlertCircle, User, LogOut, Menu, Building2 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { useDevices } from '../../context/DeviceContext';
 import { useAlerts } from '../../context/AlertContext';
 import { useAuth } from '../../context/AuthContext';
+import { UNASSIGNED_SITE_ID } from '../../services/siteUtils';
 
 export function Navbar({ onMenuClick, isSidebarCollapsed, isPublicShared = false }) {
   const { settings, isConnected } = useSettings();
-  const { devices } = useDevices();
+  const { scopedDevices, devices, sites, selectedSiteId, setSelectedSiteId } = useDevices();
   const { criticalCount } = useAlerts();
   const { user, logout } = useAuth();
   const [timeStr, setTimeStr] = useState('');
@@ -22,7 +23,8 @@ export function Navbar({ onMenuClick, isSidebarCollapsed, isPublicShared = false
     return () => clearInterval(interval);
   }, []);
 
-  const onlineCount = devices.filter(d => d.status === 'online').length;
+  const onlineCount = scopedDevices.filter(d => d.status === 'online').length;
+  const hasUnassigned = devices.some(d => !d.siteId || d.siteId === UNASSIGNED_SITE_ID);
   const pUrl = settings.prometheusUrl || settings.proxyUrl || (typeof window !== 'undefined' ? `http://${window.location.hostname}:9090` : 'http://localhost:9090');
 
   return (
@@ -97,13 +99,59 @@ export function Navbar({ onMenuClick, isSidebarCollapsed, isPublicShared = false
         </div>
       </div>
 
-      {/* Right: Metrics, User Profile & System Status */}
+      {/* Right: Global Site Filter, Metrics, User Profile & System Status */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+        {/* Global Site Switcher Dropdown */}
+        <div
+          className="hide-on-mobile"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '3px 8px',
+            borderRadius: 'var(--radius)',
+            background: selectedSiteId !== 'all' ? 'rgba(0, 212, 255, 0.12)' : 'rgba(15, 23, 42, 0.75)',
+            border: `1px solid ${selectedSiteId !== 'all' ? 'rgba(0, 212, 255, 0.4)' : 'var(--border)'}`,
+          }}
+          title="เลือกดูข้อมูลแยกตาม Site งาน / โรงงาน"
+        >
+          <Building2 size={13} color={selectedSiteId !== 'all' ? 'var(--primary)' : 'var(--text-muted)'} />
+          <select
+            value={selectedSiteId}
+            onChange={(e) => setSelectedSiteId(e.target.value)}
+            aria-label="Global Site Filter"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: selectedSiteId !== 'all' ? 'var(--primary)' : 'var(--text-primary)',
+              fontSize: 12,
+              fontWeight: 700,
+              outline: 'none',
+              cursor: 'pointer',
+              maxWidth: 165,
+            }}
+          >
+            <option value="all" style={{ background: '#0b1120', color: '#f8fafc' }}>
+              ทุกโรงงาน ({devices.length})
+            </option>
+            {sites.map((s) => (
+              <option key={s.id} value={s.id} style={{ background: '#0b1120', color: '#f8fafc' }}>
+                {s.code ? `[${s.code}] ` : ''}{s.name}
+              </option>
+            ))}
+            {hasUnassigned && (
+              <option value={UNASSIGNED_SITE_ID} style={{ background: '#0b1120', color: '#94a3b8' }}>
+                ยังไม่ระบุ Site
+              </option>
+            )}
+          </select>
+        </div>
+
         {/* Device Status Summary */}
         <div className="hide-on-mobile" style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
             <span style={{ color: 'var(--text-muted)' }}>Devices:</span>
-            <strong style={{ color: 'var(--text-primary)' }}>{devices.length}</strong>
+            <strong style={{ color: 'var(--text-primary)' }}>{scopedDevices.length}</strong>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--green)' }}>
             <span className="status-dot online"></span>

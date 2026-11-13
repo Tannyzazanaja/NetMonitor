@@ -13,7 +13,7 @@ import { formatTrafficSpeed, formatTrafficMbps } from '../../utils/trafficFormat
 export { formatTrafficSpeed, formatTrafficMbps };
 
 export function TrafficView() {
-  const { devices } = useDevices();
+  const { scopedDevices: devices } = useDevices();
   const { settings, promClient: contextPromClient } = useSettings();
   const promClient = contextPromClient || fallbackPromClient;
   const [timeRange, setTimeRange] = useState('1h');

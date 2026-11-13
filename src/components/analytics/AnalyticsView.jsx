@@ -55,7 +55,7 @@ ChartJS.register(
 );
 
 export function AnalyticsView() {
-  const { devices = [] } = useDevices();
+  const { scopedDevices: devices = [], selectedSiteId } = useDevices();
   const { promClient } = useSettings();
 
   // State Management
@@ -146,6 +146,12 @@ export function AnalyticsView() {
   }, [activeModule, bandwidthDir, timeRange, isCustomApplied, loadData]);
 
   // Filter devices list for dropdown
+  useEffect(() => {
+    if (selectedDeviceIp !== 'all' && !devices.some(d => d.ip === selectedDeviceIp)) {
+      setSelectedDeviceIp('all');
+    }
+  }, [devices, selectedDeviceIp, selectedSiteId]);
+
   const filteredDevices = useMemo(() => {
     const term = deviceSearchTerm.trim().toLowerCase();
     if (!term) return devices;

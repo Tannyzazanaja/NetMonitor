@@ -27,7 +27,7 @@ import { useAuth } from './AuthContext';
 const TopologyContext = createContext(null);
 
 export function TopologyProvider({ children }) {
-  const { devices } = useDevices();
+  const { devices, scopedDevices, selectedSiteId } = useDevices();
   const { promClient } = useSettings();
   const { canEdit } = useAuth();
 
@@ -39,17 +39,19 @@ export function TopologyProvider({ children }) {
   // Signature based strictly on device inventory IDs, preventing polling telemetry from triggering link rediscovery
   const deviceKeys = useMemo(() => devices.map(d => d.ip).sort().join(','), [devices]);
 
-  // Structural signature: only changes when inventory or status changes, completely ignoring CPU/Memory fluctuations
-  const structuralDevicesSignature = devices.map(d => `${d.ip}:${d.status}:${d.name}:${d.type}:${d.isCore}:${d.isFirewall}`).join('|');
+  // Structural signature scoped to currently selected Site (ignores CPU/Memory polling fluctuations)
+  const structuralDevicesSignature = scopedDevices.map(d => `${d.ip}:${d.status}:${d.name}:${d.type}:${d.isCore}:${d.isFirewall}:${d.siteId || ''}`).join('|');
 
   const structuralDevices = useMemo(() => {
-    return devices.map(d => ({
+    return scopedDevices.map(d => ({
       ip: d.ip,
       name: d.name,
       type: d.type,
       vendor: d.vendor,
       model: d.model,
       category: d.category,
+      siteId: d.siteId,
+      siteMeta: d.siteMeta,
       status: d.status,
       isOnline: d.isOnline,
       isCore: d.isCore,
@@ -282,10 +284,17 @@ export function TopologyProvider({ children }) {
     refreshTopology();
   }, [refreshTopology, deviceKeys]);
 
+  // Scope visible topology links to selected Site
+  const visibleLinks = useMemo(() => {
+    if (!selectedSiteId || selectedSiteId === 'all') return rawLinks;
+    const allowedIps = new Set(structuralDevices.map(d => cleanInstance(d.ip)));
+    return rawLinks.filter(l => allowedIps.has(cleanInstance(l.source)) && allowedIps.has(cleanInstance(l.target)));
+  }, [rawLinks, structuralDevices, selectedSiteId]);
+
   // Compute 4-Tier Hierarchy Nodes using structuralDevices with 9 Node Types and Node Health
   const topoNodes = useMemo(() => {
-    return calculateHierarchy(structuralDevices, rawLinks);
-  }, [structuralDevices, rawLinks]);
+    return calculateHierarchy(structuralDevices, visibleLinks);
+  }, [structuralDevices, visibleLinks]);
 
   // Compute node coordinates based on layoutMode with manual drag position overlay
   const nodePositions = useMemo(() => {
@@ -293,9 +302,9 @@ export function TopologyProvider({ children }) {
     if (layoutMode === 'radar') {
       base = computeRadarLayout(topoNodes);
     } else if (layoutMode === 'force') {
-      base = computeForceDirectedLayout(topoNodes, rawLinks);
+      base = computeForceDirectedLayout(topoNodes, visibleLinks);
     } else {
-      base = computeHierarchicalLayout(topoNodes, rawLinks);
+      base = computeHierarchicalLayout(topoNodes, visibleLinks);
     }
 
     const merged = { ...base };
@@ -307,7 +316,7 @@ export function TopologyProvider({ children }) {
       });
     }
     return merged;
-  }, [topoNodes, rawLinks, layoutMode, persistedPositions]);
+  }, [topoNodes, visibleLinks, layoutMode, persistedPositions]);
 
   // Handle explicit layout mode changes and recalculate baseline coordinates
   const handleSetLayoutMode = useCallback((newMode) => {
@@ -788,7 +797,7 @@ export function TopologyProvider({ children }) {
     <TopologyContext.Provider
       value={{
         topoNodes,
-        topoLinks: rawLinks,
+        topoLinks: visibleLinks,
         nodePositions,
         layoutMode,
         setLayoutMode: handleSetLayoutMode,

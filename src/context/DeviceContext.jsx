@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { StorageService } from '../services/storageService';
 import { detectOSAndType } from '../services/deviceClassifier';
+import {
+  UNASSIGNED_SITE_ID,
+  normalizeSite,
+  resolveDeviceSiteId,
+  getSiteMetaForDevice,
+} from '../services/siteUtils';
 import { useSettings } from './SettingsContext';
 import { useToast } from './ToastContext';
 import { useAuth } from './AuthContext';
@@ -10,11 +16,13 @@ const DeviceContext = createContext(null);
 export function DeviceProvider({ children }) {
   const { canEdit } = useAuth();
   const [customDevices, setCustomDevices] = useState(() => StorageService.getCustomDevices());
+  const [sites, setSites] = useState(() => StorageService.getSites());
   const [deletedIps, setDeletedIps] = useState(() => StorageService.getDeletedIps());
   const [deviceStats, setDeviceStats] = useState({}); // { [ip]: { isOnline, latency, sysName, sysDescr, uptime } }
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [selectedSiteId, setSelectedSiteId] = useState('all');
   const { settings, promClient } = useSettings();
   const { showToast } = useToast();
   const isPollingRef = useRef(false);
@@ -28,6 +36,12 @@ export function DeviceProvider({ children }) {
     StorageService.saveCustomDevices(newList);
   }, []);
 
+  // Save sites registry to storage & server
+  const persistSites = useCallback(async (newSites) => {
+    setSites(newSites);
+    return await StorageService.saveSites(newSites);
+  }, []);
+
   // Fetch latest state from Server Storage
   const fetchServerState = useCallback(async () => {
     try {
@@ -35,6 +49,9 @@ export function DeviceProvider({ children }) {
       if (data) {
         if (Array.isArray(data.devices)) {
           setCustomDevices(data.devices);
+        }
+        if (Array.isArray(data.sites)) {
+          setSites(data.sites);
         }
         if (Array.isArray(data.deletedIps)) {
           setDeletedIps(data.deletedIps);
@@ -275,6 +292,8 @@ export function DeviceProvider({ children }) {
         return {
           ...d,
           ...profile,
+          siteId: resolveDeviceSiteId(d, sites),
+          siteMeta: getSiteMetaForDevice(d, sites),
           category: d.category || profile.category,
           vendor: d.vendor || profile.vendor,
           model: d.model || profile.model || d.os || '',
@@ -302,11 +321,17 @@ export function DeviceProvider({ children }) {
           isSimulated: stats.isSimulated
         };
       });
-  }, [customDevices, deletedIps, deviceStats]);
+  }, [customDevices, deletedIps, deviceStats, sites]);
+
+  // Global Site-scoped devices
+  const scopedDevices = useMemo(() => {
+    if (!selectedSiteId || selectedSiteId === 'all') return devices;
+    return devices.filter(d => d.siteId === selectedSiteId);
+  }, [devices, selectedSiteId]);
 
   // Filtered devices for table/grid views
   const filteredDevices = useMemo(() => {
-    return devices.filter(d => {
+    return scopedDevices.filter(d => {
       if (categoryFilter !== 'all') {
         const cat = d.category || (d.isNetwork ? 'network' : 'endpoint');
         if (categoryFilter === 'network' && cat !== 'network') return false;
@@ -318,12 +343,12 @@ export function DeviceProvider({ children }) {
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const text = `${d.name} ${d.ip} ${d.location || ''} ${d.type} ${d.vendor || ''} ${d.model || ''}`.toLowerCase();
+        const text = `${d.name} ${d.ip} ${d.location || ''} ${d.siteMeta?.name || ''} ${d.siteMeta?.code || ''} ${d.type} ${d.vendor || ''} ${d.model || ''}`.toLowerCase();
         if (!text.includes(q)) return false;
       }
       return true;
     });
-  }, [devices, categoryFilter, typeFilter, searchQuery]);
+  }, [scopedDevices, categoryFilter, typeFilter, searchQuery]);
 
   const addOrUpdateDevice = useCallback((deviceInput, isEdit = false, originalIp = null) => {
     if (!canEdit) {
@@ -379,12 +404,14 @@ export function DeviceProvider({ children }) {
     }
 
     const profile = detectOSAndType(deviceInput);
+    const cleanSiteId = deviceInput.siteId && deviceInput.siteId !== UNASSIGNED_SITE_ID ? String(deviceInput.siteId).trim() : '';
     const newDevice = {
       ip,
       name: deviceInput.name || ip,
       type: deviceInput.type || profile.type,
       category: ['switch', 'coreswitch', 'distswitch', 'firewall', 'router', 'ap'].includes(deviceInput.type || profile.type)
         ? 'network' : (deviceInput.type === 'server' ? 'server' : 'endpoint'),
+      siteId: cleanSiteId,
       location: deviceInput.location || '',
       community: deviceInput.community || 'public',
       module: deviceInput.module || 'if_mib',
@@ -443,12 +470,14 @@ export function DeviceProvider({ children }) {
       if (updatedList.find(d => (d.name || '').trim().toLowerCase() === cleanNameLower)) continue;
 
       const profile = detectOSAndType(deviceInput);
+      const cleanSiteId = deviceInput.siteId && deviceInput.siteId !== UNASSIGNED_SITE_ID ? String(deviceInput.siteId).trim() : '';
       const newDevice = {
         ip,
         name: rawName,
         type: deviceInput.type || profile.type,
         category: ['switch', 'coreswitch', 'distswitch', 'firewall', 'router', 'ap'].includes(deviceInput.type || profile.type)
           ? 'network' : (deviceInput.type === 'server' ? 'server' : 'endpoint'),
+        siteId: cleanSiteId,
         location: deviceInput.location || '',
         community: deviceInput.community || 'public',
         module: deviceInput.module || 'if_mib',
@@ -558,12 +587,126 @@ export function DeviceProvider({ children }) {
     }
   }, [showToast]);
 
+  const bulkAssignSite = useCallback((ips, targetSiteId) => {
+    if (!canEdit) {
+      showToast('error', 'สิทธิ์ไม่เพียงพอ (Permission Denied)', 'เฉพาะผู้ใช้ระดับ Editor หรือ Admin เท่านั้นที่สามารถจัดหมวดหมู่ Site ได้');
+      return 0;
+    }
+    const ipSet = new Set(Array.isArray(ips) ? ips : []);
+    if (ipSet.size === 0) return 0;
+
+    const cleanSiteId = targetSiteId && targetSiteId !== UNASSIGNED_SITE_ID ? String(targetSiteId).trim() : '';
+    const now = new Date().toISOString();
+    let changedCount = 0;
+
+    const updatedList = customDevices.map(d => {
+      if (ipSet.has(d.ip)) {
+        changedCount += 1;
+        return { ...d, siteId: cleanSiteId, updatedAt: now };
+      }
+      return d;
+    });
+
+    if (changedCount > 0) {
+      persistCustomDevices(updatedList);
+      const siteName = cleanSiteId
+        ? (sites.find(s => s.id === cleanSiteId)?.name || cleanSiteId)
+        : 'ยังไม่ระบุ Site';
+      showToast('success', 'จัดกลุ่ม Site สำเร็จ', `กำหนด "${siteName}" ให้กับอุปกรณ์ ${changedCount} รายการเรียบร้อยแล้ว`);
+    }
+    return changedCount;
+  }, [canEdit, customDevices, persistCustomDevices, sites, showToast]);
+
+  const addSite = useCallback(async (siteInput) => {
+    if (!canEdit) {
+      showToast('error', 'สิทธิ์ไม่เพียงพอ', 'เฉพาะผู้ใช้ระดับ Editor หรือ Admin เท่านั้นที่สามารถจัดการ Site ได้');
+      return null;
+    }
+    const normalized = normalizeSite(siteInput);
+    if (!normalized.name) {
+      throw new Error('กรุณาระบุชื่อ Site / โรงงาน');
+    }
+    const duplicate = sites.find(s => s.name.trim().toLowerCase() === normalized.name.toLowerCase());
+    if (duplicate) {
+      throw new Error(`ชื่อ Site "${normalized.name}" มีอยู่ในระบบแล้ว`);
+    }
+    const next = [...sites, normalized];
+    await persistSites(next);
+    showToast('success', 'เพิ่ม Site สำเร็จ', `เพิ่ม "${normalized.name}" (${normalized.code}) เรียบร้อยแล้ว`);
+    return normalized;
+  }, [canEdit, sites, persistSites, showToast]);
+
+  const updateSite = useCallback(async (siteId, patch) => {
+    if (!canEdit) {
+      showToast('error', 'สิทธิ์ไม่เพียงพอ', 'เฉพาะผู้ใช้ระดับ Editor หรือ Admin เท่านั้นที่สามารถแก้ไข Site ได้');
+      return null;
+    }
+    const existing = sites.find(s => s.id === siteId);
+    if (!existing) return null;
+    const normalized = normalizeSite({ ...existing, ...patch, id: existing.id, createdAt: existing.createdAt });
+    if (!normalized.name) {
+      throw new Error('กรุณาระบุชื่อ Site / โรงงาน');
+    }
+    const duplicate = sites.find(s => s.id !== siteId && s.name.trim().toLowerCase() === normalized.name.toLowerCase());
+    if (duplicate) {
+      throw new Error(`ชื่อ Site "${normalized.name}" มีอยู่ในระบบแล้ว`);
+    }
+    const next = sites.map(s => (s.id === siteId ? normalized : s));
+    await persistSites(next);
+    showToast('success', 'อัปเดต Site สำเร็จ', `บันทึกข้อมูล "${normalized.name}" เรียบร้อยแล้ว`);
+    return normalized;
+  }, [canEdit, sites, persistSites, showToast]);
+
+  const deleteSite = useCallback(async (siteId) => {
+    if (!canEdit) {
+      showToast('error', 'สิทธิ์ไม่เพียงพอ', 'เฉพาะผู้ใช้ระดับ Editor หรือ Admin เท่านั้นที่สามารถลบ Site ได้');
+      return false;
+    }
+    const target = sites.find(s => s.id === siteId);
+    if (!target) return false;
+    const nextSites = sites.filter(s => s.id !== siteId);
+    await persistSites(nextSites);
+
+    // Move affected devices back to unassigned cleanly
+    const now = new Date().toISOString();
+    let affected = 0;
+    const nextDevices = customDevices.map(d => {
+      if (d.siteId === siteId) {
+        affected += 1;
+        return { ...d, siteId: '', updatedAt: now };
+      }
+      return d;
+    });
+    if (affected > 0) {
+      persistCustomDevices(nextDevices);
+    }
+    if (selectedSiteId === siteId) {
+      setSelectedSiteId('all');
+    }
+    showToast('warning', 'ลบ Site สำเร็จ', `ลบ "${target.name}" แล้ว${affected > 0 ? ` (ย้ายอุปกรณ์ ${affected} ตัวเป็นยังไม่ระบุ Site)` : ''}`);
+    return true;
+  }, [canEdit, sites, persistSites, customDevices, persistCustomDevices, selectedSiteId, showToast]);
+
+  const getSiteById = useCallback((siteId) => {
+    if (!siteId || siteId === UNASSIGNED_SITE_ID) return null;
+    return sites.find(s => s.id === siteId) || null;
+  }, [sites]);
+
   return (
     <DeviceContext.Provider
       value={{
         devices,
+        scopedDevices,
         filteredDevices,
         customDevices,
+        sites,
+        selectedSiteId,
+        setSelectedSiteId,
+        addSite,
+        updateSite,
+        deleteSite,
+        getSiteById,
+        bulkAssignSite,
         addOrUpdateDevice,
         addDevicesBulk,
         updateDeviceIp,

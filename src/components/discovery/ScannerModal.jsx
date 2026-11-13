@@ -1,25 +1,45 @@
-import React, { useState } from 'react';
-import { Search, Loader2, Server, Globe, Settings2, CheckSquare, Plus, AlertCircle, Wifi } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Loader2, Server, Globe, Settings2, CheckSquare, Plus, AlertCircle, Wifi, Building2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useDevices } from '../../context/DeviceContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../services/alertStorage';
+import { UNASSIGNED_SITE_ID, findSiteBySubnet } from '../../services/siteUtils';
 
 export function ScannerModal({ isOpen, onClose }) {
-  const { devices, addDevicesBulk } = useDevices();
+  const { devices, sites, selectedSiteId, addDevicesBulk } = useDevices();
   const { settings } = useSettings();
   const { showToast } = useToast();
   const { canEdit } = useAuth();
 
   const [ipRange, setIpRange] = useState('192.168.1.1-254');
   const [community, setCommunity] = useState('');
+  const [targetSiteId, setTargetSiteId] = useState('');
+  const [siteTouched, setSiteTouched] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [results, setResults] = useState([]);
   const [selectedIps, setSelectedIps] = useState(new Set());
   const [hasScanned, setHasScanned] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      const matched = findSiteBySubnet(ipRange, sites);
+      if (!siteTouched) {
+        if (matched) {
+          setTargetSiteId(matched.id);
+        } else if (selectedSiteId && selectedSiteId !== 'all' && selectedSiteId !== UNASSIGNED_SITE_ID) {
+          setTargetSiteId(selectedSiteId);
+        } else {
+          setTargetSiteId('');
+        }
+      }
+    } else {
+      setSiteTouched(false);
+    }
+  }, [isOpen, ipRange, sites, selectedSiteId, siteTouched]);
 
   // ... (handleScan, toggleSelect, toggleAll, handleAddSelected are identical)
   const handleScan = async (e) => {
@@ -126,7 +146,8 @@ export function ScannerModal({ isOpen, onClose }) {
             vendor: dev.vendor || 'Cisco',
             model: (dev.os || dev.sysDescr || '').substring(0, 50),
             community: dev.community,
-            location: 'Discovered',
+            siteId: targetSiteId || '',
+            location: '',
             module: dev.module || settings?.defaultModule || 'if_mib'
           });
         }
@@ -197,6 +218,29 @@ export function ScannerModal({ isOpen, onClose }) {
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
                 เว้นว่างไว้เพื่อใช้ SNMP Community เริ่มต้นที่กำหนดไว้ใน Backend
               </div>
+            </div>
+
+            <div className="input-group">
+              <label className="input-label">
+                <Building2 size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
+                กำหนด Site / โรงงาน (เมื่อนำเข้าอุปกรณ์)
+              </label>
+              <select
+                className="form-select"
+                value={targetSiteId}
+                onChange={(e) => {
+                  setTargetSiteId(e.target.value);
+                  setSiteTouched(true);
+                }}
+                disabled={isScanning || isAdding}
+              >
+                <option value="">— ยังไม่ระบุ Site —</option>
+                {sites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code ? `[${s.code}] ` : ''}{s.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <button 

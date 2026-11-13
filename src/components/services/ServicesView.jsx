@@ -5,7 +5,7 @@ import { useDevices } from '../../context/DeviceContext';
 import { PerformanceModal } from './PerformanceModal';
 
 export function ServicesView() {
-  const { devices } = useDevices();
+  const { scopedDevices: devices } = useDevices();
   const [now, setNow] = useState(Date.now());
   const [selectedDevice, setSelectedDevice] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');

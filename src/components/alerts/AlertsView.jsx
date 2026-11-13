@@ -6,8 +6,11 @@ import {
   Zap, Thermometer, Fan, Search, Trash2, CheckCheck
 } from 'lucide-react';
 import { useAlerts } from '../../context/AlertContext';
+import { useDevices } from '../../context/DeviceContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { SiteBadge } from '../devices/SiteBadge';
+import { UNASSIGNED_SITE_ID } from '../../services/siteUtils';
 
 function formatDuration(sec) {
   if (sec == null || isNaN(sec) || sec <= 0) return null;
@@ -37,7 +40,7 @@ function SeverityBadge({ severity }) {
 }
 
 // ─── Alert Card ──────────────────────────────────────────────────────────────
-function AlertCard({ alert, onAcknowledge, onUnacknowledge, isAcknowledged, canEdit }) {
+function AlertCard({ alert, siteMeta, onAcknowledge, onUnacknowledge, isAcknowledged, canEdit }) {
   const isCritical = alert.severity === 'critical';
   return (
     <div
@@ -62,7 +65,10 @@ function AlertCard({ alert, onAcknowledge, onUnacknowledge, isAcknowledged, canE
           <AlertTriangle size={18} color={isCritical ? 'var(--red)' : 'var(--amber)'} />
         </div>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>{alert.name}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>{alert.name}</span>
+            {siteMeta && <SiteBadge siteMeta={siteMeta} compact />}
+          </div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{alert.description}</div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: 4 }}>
             {alert.deviceName ? `${alert.deviceName} · ` : ''}{alert.instance}
@@ -112,7 +118,7 @@ function AlertCard({ alert, onAcknowledge, onUnacknowledge, isAcknowledged, canE
 }
 
 // ─── History Card ────────────────────────────────────────────────────────────
-function HistoryCard({ entry }) {
+function HistoryCard({ entry, siteMeta }) {
   const start = entry.startTime ? new Date(entry.startTime).toLocaleString('th-TH') : '-';
   const end = entry.endTime ? new Date(entry.endTime).toLocaleString('th-TH') : '-';
   const durationLabel = formatDuration(entry.durationSeconds);
@@ -132,7 +138,10 @@ function HistoryCard({ entry }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
         <CheckCircle2 size={20} color="var(--green)" style={{ flexShrink: 0 }} />
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)' }}>{entry.name}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)' }}>{entry.name}</span>
+            {siteMeta && <SiteBadge siteMeta={siteMeta} compact />}
+          </div>
           {entry.description && (
             <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>{entry.description}</div>
           )}
@@ -168,6 +177,7 @@ function HistoryCard({ entry }) {
 export function AlertsView({ onOpenAlertSettings }) {
   const { canEdit, isAdmin } = useAuth();
   const { showToast } = useToast();
+  const { devices, sites, selectedSiteId, setSelectedSiteId } = useDevices();
   const {
     activeAlerts, acknowledgedAlerts, resolvedHistory,
     alerts, criticalCount, warningCount,
@@ -181,15 +191,36 @@ export function AlertsView({ onOpenAlertSettings }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('all');
 
+  const deviceByIp = useMemo(() => {
+    const map = {};
+    devices.forEach((d) => {
+      if (d?.ip) map[d.ip.replace(/:\d+$/, '').trim()] = d;
+    });
+    return map;
+  }, [devices]);
+
+  const getItemDevice = (item) => {
+    const cleanIp = String(item?.deviceIp || item?.instance || '').replace(/:\d+$/, '').trim();
+    return deviceByIp[cleanIp] || null;
+  };
+
   const matchesSearchAndType = (item) => {
     if (filterType !== 'all' && item.type !== filterType) return false;
+    if (selectedSiteId && selectedSiteId !== 'all') {
+      const dev = getItemDevice(item);
+      const itemSiteId = dev?.siteId || UNASSIGNED_SITE_ID;
+      if (itemSiteId !== selectedSiteId) return false;
+    }
     if (!searchQuery.trim()) return true;
     const q = searchQuery.trim().toLowerCase();
+    const dev = getItemDevice(item);
     return (
       (item.name || item.title || '').toLowerCase().includes(q) ||
       (item.description || item.message || '').toLowerCase().includes(q) ||
       (item.deviceName || '').toLowerCase().includes(q) ||
-      (item.instance || item.deviceIp || '').toLowerCase().includes(q)
+      (item.instance || item.deviceIp || '').toLowerCase().includes(q) ||
+      (dev?.siteMeta?.name || '').toLowerCase().includes(q) ||
+      (dev?.siteMeta?.code || '').toLowerCase().includes(q)
     );
   };
 
@@ -198,15 +229,15 @@ export function AlertsView({ onOpenAlertSettings }) {
       if (filterSeverity !== 'all' && a.severity !== filterSeverity) return false;
       return matchesSearchAndType(a);
     });
-  }, [activeAlerts, filterSeverity, filterType, searchQuery]);
+  }, [activeAlerts, filterSeverity, filterType, searchQuery, selectedSiteId, deviceByIp]);
 
   const filteredAcknowledged = useMemo(() => {
     return acknowledgedAlerts.filter(matchesSearchAndType);
-  }, [acknowledgedAlerts, filterType, searchQuery]);
+  }, [acknowledgedAlerts, filterType, searchQuery, selectedSiteId, deviceByIp]);
 
   const filteredHistory = useMemo(() => {
     return resolvedHistory.filter(matchesSearchAndType);
-  }, [resolvedHistory, filterType, searchQuery]);
+  }, [resolvedHistory, filterType, searchQuery, selectedSiteId, deviceByIp]);
 
   const handleAckAll = async () => {
     if (!canEdit || activeAlerts.length === 0) return;
@@ -358,6 +389,22 @@ export function AlertsView({ onOpenAlertSettings }) {
           )}
         </div>
 
+        <select
+          value={selectedSiteId}
+          onChange={(e) => setSelectedSiteId(e.target.value)}
+          className="form-select"
+          style={{ fontSize: 12, height: 34, minWidth: 155 }}
+          aria-label="กรองการแจ้งเตือนตาม Site / โรงงาน"
+        >
+          <option value="all">ทุกโรงงาน / All Sites</option>
+          {sites.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.code ? `[${s.code}] ` : ''}{s.name}
+            </option>
+          ))}
+          <option value={UNASSIGNED_SITE_ID}>ยังไม่ระบุ Site</option>
+        </select>
+
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {[
             { id: 'all', label: 'ทุกหมวดหมู่' },
@@ -428,7 +475,7 @@ export function AlertsView({ onOpenAlertSettings }) {
             </div>
           ) : (
             filteredActive.map(a => (
-              <AlertCard key={a.id} alert={a} onAcknowledge={acknowledgeAlert} onUnacknowledge={unacknowledgeAlert} isAcknowledged={false} canEdit={canEdit} />
+              <AlertCard key={a.id} alert={a} siteMeta={getItemDevice(a)?.siteMeta} onAcknowledge={acknowledgeAlert} onUnacknowledge={unacknowledgeAlert} isAcknowledged={false} canEdit={canEdit} />
             ))
           )
         )}
@@ -441,7 +488,7 @@ export function AlertsView({ onOpenAlertSettings }) {
             </div>
           ) : (
             filteredAcknowledged.map(a => (
-              <AlertCard key={a.id} alert={a} onAcknowledge={acknowledgeAlert} onUnacknowledge={unacknowledgeAlert} isAcknowledged={true} canEdit={canEdit} />
+              <AlertCard key={a.id} alert={a} siteMeta={getItemDevice(a)?.siteMeta} onAcknowledge={acknowledgeAlert} onUnacknowledge={unacknowledgeAlert} isAcknowledged={true} canEdit={canEdit} />
             ))
           )
         )}
@@ -455,7 +502,7 @@ export function AlertsView({ onOpenAlertSettings }) {
             </div>
           ) : (
             filteredHistory.map((entry, i) => (
-              <HistoryCard key={`${entry.id}-${i}`} entry={entry} />
+              <HistoryCard key={`${entry.id}-${i}`} entry={entry} siteMeta={getItemDevice(entry)?.siteMeta} />
             ))
           )
         )}

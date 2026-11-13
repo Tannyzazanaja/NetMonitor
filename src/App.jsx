@@ -144,6 +144,10 @@ function MainApp() {
               onOpenAddDevice={() => handleOpenAdd()}
               onOpenEditDevice={handleOpenEdit}
               onOpenExportYaml={() => setIsExportYamlOpen(true)}
+              onOpenSiteSettings={() => {
+                setSettingsInitialCategory('sites');
+                setActiveTab('settings');
+              }}
             />
           )}
 

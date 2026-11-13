@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Zap, Server, Shield, Radio, CheckCircle2, AlertCircle, Info, Sparkles, Phone } from 'lucide-react';
+import { Zap, Server, Shield, Radio, CheckCircle2, AlertCircle, Info, Sparkles, Phone, Building2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { detectOSAndType } from '../../services/deviceClassifier';
+import { UNASSIGNED_SITE_ID, findSiteBySubnet } from '../../services/siteUtils';
 import { useDevices } from '../../context/DeviceContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useTopology } from '../../context/TopologyContext';
@@ -9,7 +10,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 
 export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData = null }) {
-  const { devices, addOrUpdateDevice, autoDetect } = useDevices();
+  const { devices, sites, selectedSiteId, addOrUpdateDevice, autoDetect } = useDevices();
   const { settings } = useSettings();
   const { refreshTopology } = useTopology();
   const { showToast } = useToast();
@@ -20,6 +21,8 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
   const [type, setType] = useState('l2switch');
   const [vendor, setVendor] = useState('Cisco');
   const [model, setModel] = useState('');
+  const [siteId, setSiteId] = useState('');
+  const [siteTouched, setSiteTouched] = useState(false);
   const [location, setLocation] = useState('');
   const [community, setCommunity] = useState('');
   const [module, setModule] = useState(settings?.defaultModule || 'if_mib');
@@ -72,17 +75,23 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
           setType(existing.type || 'switch');
           setVendor(existing.vendor || 'Cisco');
           setModel(existing.model || existing.os || '');
+          setSiteId(existing.siteId && existing.siteId !== UNASSIGNED_SITE_ID ? existing.siteId : '');
+          setSiteTouched(true);
           setLocation(existing.location || '');
           setCommunity(existing.community || '');
           setModule(existing.module || settings?.defaultModule || 'if_mib');
         }
       } else if (initialData) {
         // Pre-fill from Connected Link / Neighbor Discovery
+        const matchedSite = findSiteBySubnet(initialData.ip, sites);
+        const defaultSite = initialData.siteId || matchedSite?.id || (selectedSiteId && selectedSiteId !== 'all' && selectedSiteId !== UNASSIGNED_SITE_ID ? selectedSiteId : '');
         setIp(initialData.ip || '');
         setName(initialData.name && initialData.name !== initialData.ip ? initialData.name : '');
         setType(initialData.type || 'switch');
         setVendor(initialData.vendor || (initialData.type === 'phone' ? 'Fanvil' : 'Cisco'));
         setModel(initialData.model || initialData.os || '');
+        setSiteId(defaultSite);
+        setSiteTouched(Boolean(initialData.siteId));
         setLocation(initialData.location || '');
         setCommunity(initialData.community || '');
         setModule(initialData.module || settings?.defaultModule || 'if_mib');
@@ -93,6 +102,8 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
         setType('switch');
         setVendor('Cisco');
         setModel('');
+        setSiteId(selectedSiteId && selectedSiteId !== 'all' && selectedSiteId !== UNASSIGNED_SITE_ID ? selectedSiteId : '');
+        setSiteTouched(false);
         setLocation('');
         setCommunity('');
         setModule(settings?.defaultModule || 'if_mib');
@@ -101,6 +112,15 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
     }
     prevOpenRef.current = isOpen;
   }, [isOpen, initialIp, initialData, settings?.defaultModule]);
+
+  // Suggest site automatically by IP subnet when adding a new device
+  useEffect(() => {
+    if (!isOpen || initialIp || siteTouched || !ip.trim()) return;
+    const matched = findSiteBySubnet(ip.trim(), sites);
+    if (matched) {
+      setSiteId(matched.id);
+    }
+  }, [ip, sites, isOpen, initialIp, siteTouched]);
 
   const handleAutoDetect = async () => {
     if (!ip.trim()) {
@@ -196,6 +216,7 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
         type,
         vendor,
         model,
+        siteId: siteId || '',
         location,
         module,
       };
@@ -414,29 +435,54 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
             </div>
           </div>
 
-          {/* Model & Location */}
+          {/* Site Dropdown & Sub-Location */}
           <div className="form-grid-2">
             <div className="input-group">
-              <label className="input-label">รุ่นอุปกรณ์ (Model / Series)</label>
-              <input
-                type="text"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder="เช่น Catalyst 9200, FortiGate 100F, V61G, RG-RAP2260"
-                className="form-input"
-              />
+              <label className="input-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span><Building2 size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />Site / โรงงาน</span>
+                {sites.length === 0 && (
+                  <span style={{ fontSize: 10, color: 'var(--amber)' }}>เพิ่มรายชื่อ Site ได้ในหน้า Settings</span>
+                )}
+              </label>
+              <select
+                value={siteId}
+                onChange={(e) => {
+                  setSiteId(e.target.value);
+                  setSiteTouched(true);
+                }}
+                className="form-select"
+              >
+                <option value="">— ยังไม่ระบุ Site —</option>
+                {sites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code ? `[${s.code}] ` : ''}{s.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="input-group">
-              <label className="input-label">สถานที่ติดตั้ง (Location / Site)</label>
+              <label className="input-label">ตำแหน่งย่อย / อาคาร / Rack (Location)</label>
               <input
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="เช่น MDF Server Room, Office Floor 2"
+                placeholder="เช่น MDF Server Room, อาคาร A ชั้น 2"
                 className="form-input"
               />
             </div>
+          </div>
+
+          {/* Model */}
+          <div className="input-group">
+            <label className="input-label">รุ่นอุปกรณ์ (Model / Series)</label>
+            <input
+              type="text"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder="เช่น Catalyst 9200, FortiGate 100F, V61G, RG-RAP2260"
+              className="form-input"
+            />
           </div>
 
           {/* SNMP Settings */}

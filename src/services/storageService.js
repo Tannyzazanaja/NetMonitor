@@ -8,6 +8,7 @@ import DEFAULT_DEVICES from './defaultDevices.json';
 const STORAGE_KEYS = {
   SETTINGS: 'netmonitor_settings_v1',
   DEVICES: 'network_devices_v2',
+  SITES: 'netmonitor_sites_v1',
   TOPOLOGY_POSITIONS: 'topology_node_positions_v2',
   TOPOLOGY_DATA: 'topology_full_data_v2',
   DELETED_IPS: 'netmonitor_deleted_ips_v1',
@@ -64,6 +65,7 @@ export const StorageService = {
 
     if (res && res.ok && res.data) {
       let serverDevices = Array.isArray(res.data.devices) ? res.data.devices : [];
+      let serverSites = Array.isArray(res.data.sites) ? res.data.sites : [];
       let serverSettings = res.data.settings || {};
       let serverTopology = res.data.topology || null;
       let serverPositions = res.data.topologyPositions || (serverTopology && serverTopology.positions) || {};
@@ -117,6 +119,7 @@ export const StorageService = {
 
       // Update local storage cache
       try { localStorage.setItem(STORAGE_KEYS.DEVICES, JSON.stringify(serverDevices)); } catch {}
+      try { localStorage.setItem(STORAGE_KEYS.SITES, JSON.stringify(serverSites)); } catch {}
       try { localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(serverSettings)); } catch {}
       if (serverPositions && Object.keys(serverPositions).length > 0) {
         try { localStorage.setItem(STORAGE_KEYS.TOPOLOGY_POSITIONS, JSON.stringify(serverPositions)); } catch {}
@@ -128,6 +131,7 @@ export const StorageService = {
 
       return {
         devices: serverDevices,
+        sites: serverSites,
         settings: serverSettings,
         topologyPositions: serverPositions,
         topology: serverTopology,
@@ -183,6 +187,28 @@ export const StorageService = {
       console.error('Failed to save devices to localStorage:', e);
     }
     return await apiRequest('/devices', 'POST', { devices });
+  },
+
+  getSites() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.SITES);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  },
+
+  async saveSites(sites) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SITES, JSON.stringify(sites));
+    } catch (e) {
+      console.error('Failed to save sites to localStorage:', e);
+    }
+    return await apiRequest('/sites', 'POST', { sites });
   },
 
   async getPrometheusTargetsPreview() {

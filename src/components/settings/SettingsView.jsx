@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Settings, Save, RotateCcw, CheckCircle2, AlertCircle, RefreshCw,
   KeyRound, Eye, EyeOff, ShieldCheck, Check, Bell, BellOff,
-  AlertTriangle, Cpu, MemoryStick, Wifi, Zap, Thermometer, Fan, Volume2
+  AlertTriangle, Cpu, MemoryStick, Wifi, Zap, Thermometer, Fan, Volume2, Building2
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { useAlerts } from '../../context/AlertContext';
@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { DEFAULT_SETTINGS } from '../../services/storageService';
 import { DEFAULT_ALERT_RULES, playAlertBeep } from '../../services/alertStorage';
 import { AuthService } from '../../services/authService';
+import { SiteManagementSection } from './SiteManagementSection';
 
 export function SettingsView({ initialCategory = 'all' }) {
   const { settings, updateSettings, checkConnection, isConnected, isChecking, targetCount } = useSettings();
@@ -18,7 +19,7 @@ export function SettingsView({ initialCategory = 'all' }) {
   const { showToast } = useToast();
   const { isAdmin, canEdit, user } = useAuth();
 
-  const [settingCategory, setSettingCategory] = useState(initialCategory || 'all'); // 'all' | 'system' | 'alerts'
+  const [settingCategory, setSettingCategory] = useState(initialCategory || 'all'); // 'all' | 'system' | 'sites' | 'alerts'
   const [alertSubCategory, setAlertSubCategory] = useState('all'); // 'all' | 'connectivity' | 'resources' | 'hardware_poe' | 'notification'
 
   useEffect(() => {
@@ -320,6 +321,15 @@ export function SettingsView({ initialCategory = 'all' }) {
           >
             <RefreshCw size={13} />
             <span>หมวดหมู่ตั้งค่าระบบ (System & Connection)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingCategory('sites')}
+            className={`btn ${settingCategory === 'sites' ? 'btn-primary' : 'btn-secondary'}`}
+            style={{ fontSize: 12, padding: '6px 14px' }}
+          >
+            <Building2 size={13} />
+            <span>หมวดหมู่จัดการ Site งาน / โรงงาน</span>
           </button>
           <button
             type="button"
@@ -707,6 +717,11 @@ export function SettingsView({ initialCategory = 'all' }) {
           </button>
         </div>
       </form>
+      )}
+
+      {/* ── Dedicated Multi-Site / Factory Registry (Admin & Editor Editable) ── */}
+      {(settingCategory === 'all' || settingCategory === 'sites') && (
+        <SiteManagementSection />
       )}
 
       {/* ── Dedicated Alert Settings Category (Admin & Editor Editable) ── */}
