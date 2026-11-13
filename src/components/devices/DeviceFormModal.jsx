@@ -25,6 +25,8 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
   const [siteTouched, setSiteTouched] = useState(false);
   const [location, setLocation] = useState('');
   const [community, setCommunity] = useState('');
+  const [hasExistingCustomCommunity, setHasExistingCustomCommunity] = useState(false);
+  const [clearCommunity, setClearCommunity] = useState(false);
   const [module, setModule] = useState(settings?.defaultModule || 'if_mib');
 
   const [isDetecting, setIsDetecting] = useState(false);
@@ -78,7 +80,9 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
           setSiteId(existing.siteId && existing.siteId !== UNASSIGNED_SITE_ID ? existing.siteId : '');
           setSiteTouched(true);
           setLocation(existing.location || '');
-          setCommunity(existing.community || '');
+          setCommunity('');
+          setHasExistingCustomCommunity(Boolean(existing.hasCustomCommunity));
+          setClearCommunity(false);
           setModule(existing.module || settings?.defaultModule || 'if_mib');
         }
       } else if (initialData) {
@@ -94,6 +98,8 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
         setSiteTouched(Boolean(initialData.siteId));
         setLocation(initialData.location || '');
         setCommunity(initialData.community || '');
+        setHasExistingCustomCommunity(Boolean(initialData.community));
+        setClearCommunity(false);
         setModule(initialData.module || settings?.defaultModule || 'if_mib');
       } else if (!prevOpenRef.current) {
         // Reset only if newly opened as clean "Add Device"
@@ -106,6 +112,8 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
         setSiteTouched(false);
         setLocation('');
         setCommunity('');
+        setHasExistingCustomCommunity(false);
+        setClearCommunity(false);
         setModule(settings?.defaultModule || 'if_mib');
       }
       setDetectResult(null);
@@ -220,7 +228,9 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
         location,
         module,
       };
-      if (community && community.trim() && community.trim() !== '***') {
+      if (clearCommunity) {
+        devicePayload.clearCommunity = true;
+      } else if (community && community.trim() && community.trim() !== '***') {
         devicePayload.community = community.trim();
       }
 
@@ -501,12 +511,40 @@ export function DeviceFormModal({ isOpen, onClose, initialIp = null, initialData
 
             <div className="form-grid-2">
               <div className="input-group">
-                <label className="input-label" style={{ fontSize: 11 }}>SNMP Community Override</label>
+                <label className="input-label" style={{ fontSize: 11, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>SNMP Community Override</span>
+                  {hasExistingCustomCommunity && !clearCommunity && (
+                    <button
+                      type="button"
+                      onClick={() => { setClearCommunity(true); setCommunity(''); }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--primary)',
+                        fontSize: 10,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      ใช้ค่า Default แทน
+                    </button>
+                  )}
+                </label>
                 <input
                   type="password"
                   value={community}
-                  onChange={(e) => setCommunity(e.target.value)}
-                  placeholder="(ใช้ค่าเริ่มต้นจาก Backend)"
+                  onChange={(e) => {
+                    setCommunity(e.target.value);
+                    if (e.target.value) setClearCommunity(false);
+                  }}
+                  placeholder={
+                    clearCommunity
+                      ? '(จะใช้ Default SNMP Community ของระบบ)'
+                      : hasExistingCustomCommunity
+                        ? '(ตั้ง Override ไว้ — พิมพ์ใหม่เพื่อเปลี่ยน)'
+                        : '(เว้นว่าง = ใช้ Default ของระบบ)'
+                  }
                   className="form-input"
                   style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}
                 />

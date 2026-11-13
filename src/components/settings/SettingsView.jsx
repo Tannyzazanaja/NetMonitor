@@ -39,6 +39,8 @@ export function SettingsView({ initialCategory = 'all' }) {
   const [alertSaved, setAlertSaved] = useState(false);
 
   const [emergencyUser, setEmergencyUser] = useState(settings?.emergencyUsername || 'emergency');
+  const [defaultCommunityInput, setDefaultCommunityInput] = useState('');
+  const [showDefaultCommunity, setShowDefaultCommunity] = useState(false);
   const [newEmergencyPass, setNewEmergencyPass] = useState('');
   const [confirmEmergencyPass, setConfirmEmergencyPass] = useState('');
   const [showEmergencyPass, setShowEmergencyPass] = useState(false);
@@ -194,9 +196,14 @@ export function SettingsView({ initialCategory = 'all' }) {
       }
     }
 
-    // Do not send mask '***' back to server
+    // Do not send mask '***' back to server; send defaultCommunity only when Admin enters a new value
     const payload = { ...formData };
-    if (payload.defaultCommunity === '***') delete payload.defaultCommunity;
+    const cleanDefaultComm = defaultCommunityInput.trim();
+    if (cleanDefaultComm && cleanDefaultComm !== '***') {
+      payload.defaultCommunity = cleanDefaultComm;
+    } else {
+      delete payload.defaultCommunity;
+    }
     if (payload.lineChannelToken === '***') delete payload.lineChannelToken;
     if (payload.lineTargetId === '***') delete payload.lineTargetId;
     delete payload.emergencyPassword;
@@ -207,10 +214,12 @@ export function SettingsView({ initialCategory = 'all' }) {
     payload.emergencyUsername = emergencyUser || 'emergency';
 
     const res = await updateSettings(payload);
-    if (res && res.ok === false) {
-      showToast('error', 'บันทึกการตั้งค่าไม่สำเร็จ', res.error || 'เกิดข้อผิดพลาดในการบันทึกการตั้งค่า');
+    if (!res || res.ok === false) {
+      showToast('error', 'บันทึกการตั้งค่าไม่สำเร็จ', res?.error || 'เกิดข้อผิดพลาดในการบันทึกการตั้งค่า (ตรวจสอบสิทธิ์ Admin หรือการเชื่อมต่อ Server)');
       return;
     }
+
+    setDefaultCommunityInput('');
 
     // Also persist Alert Rules if Admin saves from main form
     await updateAlertRules(alertForm);
@@ -484,19 +493,42 @@ export function SettingsView({ initialCategory = 'all' }) {
           <div className="input-group">
             <label className="input-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>Default SNMP Community</span>
-              <span style={{ fontSize: 10, color: 'var(--green)', fontWeight: 600 }}>🔒 จัดเก็บปลอดภัยบน Backend</span>
+              <span style={{ fontSize: 10, color: settings?.hasDefaultCommunity ? 'var(--green)' : 'var(--amber)', fontWeight: 600 }}>
+                {settings?.hasDefaultCommunity ? '🔒 ตั้งค่าแล้วบน Backend' : 'ยังไม่ได้ตั้งค่า (ใช้ public)'}
+              </span>
             </label>
-            <input
-              type="password"
-              value={formData.defaultCommunity || ''}
-              onChange={(e) => handleChange('defaultCommunity', e.target.value)}
-              disabled={!isAdmin}
-              placeholder="(คงค่าเดิมไว้บน Backend)"
-              className="form-input"
-              style={{ fontFamily: 'var(--font-mono)' }}
-            />
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <input
+                type={showDefaultCommunity ? 'text' : 'password'}
+                value={defaultCommunityInput}
+                onChange={(e) => setDefaultCommunityInput(e.target.value)}
+                disabled={!isAdmin}
+                autoComplete="new-password"
+                placeholder={settings?.hasDefaultCommunity ? '(ตั้งค่าไว้แล้ว — พิมพ์ค่าใหม่เพื่อเปลี่ยน)' : 'ระบุ SNMP Community เริ่มต้น'}
+                className="form-input"
+                style={{ fontFamily: 'var(--font-mono)', paddingRight: 36 }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowDefaultCommunity((v) => !v)}
+                disabled={!isAdmin}
+                title={showDefaultCommunity ? 'ซ่อน' : 'แสดงข้อความที่พิมพ์'}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--text-muted)',
+                  cursor: isAdmin ? 'pointer' : 'not-allowed',
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                {showDefaultCommunity ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-              ระบุเพื่อเปลี่ยนค่า หรือเว้นว่างไว้เพื่อคงค่าเดิมบน Backend Server
+              พิมพ์ค่าใหม่แล้วกดบันทึกเพื่อปรับ Default สำหรับอุปกรณ์ทั้งหมดที่ไม่ได้ตั้ง Override (เว้นว่างไว้เพื่อคงค่าเดิม)
             </div>
           </div>
 

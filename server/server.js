@@ -326,11 +326,17 @@ function sanitizeDbForFrontend(data, userRole = 'Viewer') {
   if (!data || typeof data !== 'object') return data;
   const copy = JSON.parse(JSON.stringify(data));
 
-  // 1. Strip community strings from devices
+  // 1. Strip community strings from devices, exposing only whether a custom override exists
   if (Array.isArray(copy.devices)) {
+    const defaultComm = String(copy.settings?.defaultCommunity || 'public').trim();
     copy.devices = copy.devices.map(d => {
       if (d && typeof d === 'object') {
         const { community, ...safeDevice } = d;
+        const cleanComm = community ? String(community).trim() : '';
+        const isLegacyDefault = d.hasCustomCommunity === undefined && (cleanComm === 'public' || cleanComm === defaultComm);
+        safeDevice.hasCustomCommunity = Boolean(
+          cleanComm && cleanComm !== '***' && !isLegacyDefault && d.hasCustomCommunity !== false
+        );
         return safeDevice;
       }
       return d;
@@ -369,6 +375,93 @@ function sanitizeDbForFrontend(data, userRole = 'Viewer') {
   }
 
   return copy;
+}
+
+/**
+ * Applies validated settings updates onto db and migrates default-following devices
+ * when Default SNMP Community changes so existing devices do not stay stuck on 'public'.
+ */
+function applySettingsUpdate(db, cleanSettings = {}) {
+  const prev = db.settings || {};
+  const next = { ...prev, ...cleanSettings };
+  const snmpChanged =
+    prev.defaultCommunity !== next.defaultCommunity ||
+    prev.defaultModule !== next.defaultModule ||
+    prev.prometheusUrl !== next.prometheusUrl;
+  const pollerChanged = prev.refreshInterval !== next.refreshInterval;
+
+  if (cleanSettings.defaultCommunity !== undefined && Array.isArray(db.devices)) {
+    const prevComm = String(prev.defaultCommunity || 'public').trim();
+    const nextComm = String(next.defaultCommunity || 'public').trim();
+    if (prevComm !== nextComm || nextComm !== 'public') {
+      db.devices = db.devices.map(d => {
+        if (!d || typeof d !== 'object') return d;
+        const devComm = String(d.community || '').trim();
+        const isDefaultInherited = !d.hasCustomCommunity && (!devComm || devComm === prevComm || devComm === 'public');
+        if (isDefaultInherited) {
+          return { ...d, community: '', hasCustomCommunity: false };
+        }
+        return d;
+      });
+    }
+  }
+
+  db.settings = next;
+  return { snmpChanged, pollerChanged };
+}
+
+/**
+ * Merges incoming device payloads without hardcoding 'public' onto devices
+ * that intend to inherit the system Default SNMP Community dynamically.
+ */
+function mergeIncomingDevices(existingDevices = [], incomingDevices = [], currentDefaultCommunity = 'public') {
+  const defaultComm = String(currentDefaultCommunity || 'public').trim();
+  const existingMap = new Map();
+  (existingDevices || []).forEach(d => {
+    if (d && d.ip) {
+      const cleanComm = d.community ? String(d.community).trim() : '';
+      const isLegacyDefault = d.hasCustomCommunity === undefined && (cleanComm === 'public' || cleanComm === defaultComm);
+      existingMap.set(d.ip, {
+        community: cleanComm,
+        hasCustomCommunity: Boolean(cleanComm && cleanComm !== '***' && !isLegacyDefault && d.hasCustomCommunity !== false),
+      });
+    }
+  });
+
+  return incomingDevices.map(d => {
+    if (!d || typeof d !== 'object') return d;
+    const { clearCommunity, useDefaultCommunity, ...rest } = d;
+    const prev = existingMap.get(d.ip);
+
+    if (clearCommunity === true || useDefaultCommunity === true) {
+      return { ...rest, community: '', hasCustomCommunity: false };
+    }
+
+    const rawComm = d.community !== undefined && d.community !== null ? String(d.community).trim() : '';
+    if (rawComm && rawComm !== '***') {
+      if (d.hasCustomCommunity === false) {
+        return { ...rest, community: '', hasCustomCommunity: false };
+      }
+      const isIncomingLegacyDefault =
+        d.hasCustomCommunity === undefined &&
+        (rawComm === 'public' || rawComm === defaultComm) &&
+        !prev?.hasCustomCommunity;
+      if (isIncomingLegacyDefault) {
+        return { ...rest, community: '', hasCustomCommunity: false };
+      }
+      return { ...rest, community: rawComm, hasCustomCommunity: true };
+    }
+
+    if (d.hasCustomCommunity === false) {
+      return { ...rest, community: '', hasCustomCommunity: false };
+    }
+
+    if (prev && prev.hasCustomCommunity && prev.community) {
+      return { ...rest, community: prev.community, hasCustomCommunity: true };
+    }
+
+    return { ...rest, community: '', hasCustomCommunity: false };
+  });
 }
 
 // CORS & Response Helper
@@ -2053,10 +2146,11 @@ function generateTargetsYaml(activeDevices, defaultSettings = {}, sites = []) {
 
 function syncSnmpAuthProfiles(activeDevices = [], defaultSettings = {}) {
   const snmpYmlCandidates = [
+    process.env.SNMP_EXPORTER_CONFIG_PATH,
     '/etc/prometheus/snmp.yml',
     '/etc/snmp_exporter/snmp.yml',
     '/etc/prometheus/snmp_exporter.yml'
-  ];
+  ].filter(Boolean);
   const existingPaths = snmpYmlCandidates.filter(p => fs.existsSync(p));
   if (existingPaths.length === 0) {
     if (fs.existsSync('/etc/prometheus')) {
@@ -2102,13 +2196,14 @@ function syncSnmpAuthProfiles(activeDevices = [], defaultSettings = {}) {
       // 2. Ensure each community has an auth profile (both auth_<name>_v2 and <name>_v2)
       for (const comm of communities) {
         const safe = comm.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const quotedComm = `'${comm.replace(/'/g, "''")}'`;
         const profiles = [`${safe}_v2`, `auth_${safe}_v2`];
         for (const profileName of profiles) {
           if (!content.includes(`${profileName}:`)) {
-            const authSnippet = `  ${profileName}:\n    community: ${comm}\n    version: 2\n`;
+            const authSnippet = `  ${profileName}:\n    community: ${quotedComm}\n    version: 2\n`;
             content = content.replace(/auths:\r?\n/, match => `${match}${authSnippet}`);
             modified = true;
-            console.log(`[Prometheus] Added SNMP auth profile '${profileName}' for community '${comm}' to ${snmpYmlPath}`);
+            console.log(`[Prometheus] Added SNMP auth profile '${profileName}' to ${snmpYmlPath}`);
           }
         }
       }
@@ -2158,8 +2253,9 @@ function syncSnmpAuthProfiles(activeDevices = [], defaultSettings = {}) {
 
   if (anyModified) {
     // Reload snmp_exporter via HTTP, SIGHUP, and service manager
+    const snmpExporterUrl = (process.env.SNMP_EXPORTER_URL || 'http://localhost:9116').replace(/\/+$/, '');
     try {
-      fetch('http://localhost:9116/-/reload', { method: 'POST', signal: AbortSignal.timeout(3000) }).catch(() => {});
+      fetch(`${snmpExporterUrl}/-/reload`, { method: 'POST', signal: AbortSignal.timeout(3000) }).catch(() => {});
     } catch {}
     try {
       const { exec } = require('child_process');
@@ -2749,15 +2845,14 @@ const server = http.createServer(async (req, res) => {
       const newCidr = (body.defaultDiscoveryCidr || '192.168.1.0/24').trim();
       const adminPass = body.adminPassword ? String(body.adminPassword).trim() : '';
 
-      db.settings = {
-        ...db.settings,
+      applySettingsUpdate(db, {
         orgName: newOrgName,
         prometheusUrl: newPromUrl,
         grafanaUrl: newGrafanaUrl,
         defaultCommunity: newCommunity,
         defaultDiscoveryCidr: newCidr,
         isConfigured: true,
-      };
+      });
 
       if (adminPass && adminPass.length >= 6) {
         const salt = crypto.randomBytes(16).toString('hex');
@@ -2770,6 +2865,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       writeDb(db);
+      schedulePrometheusSync('setup_complete');
       console.log(`[Server] First-run setup completed for organization '${newOrgName}'`);
 
       const adminUser = body.adminUsername || 'admin';
@@ -3960,22 +4056,7 @@ const server = http.createServer(async (req, res) => {
 
       await updateDb(db => {
         if (Array.isArray(body.devices)) {
-          const existingCommunityMap = new Map();
-          (db.devices || []).forEach(d => {
-            if (d && d.ip) existingCommunityMap.set(d.ip, d.community);
-          });
-          const defaultCommunity = db.settings?.defaultCommunity || 'public';
-
-          const mergedDevices = body.devices.map(d => {
-            let comm = d.community;
-            if (!comm || comm === '***') {
-              comm = existingCommunityMap.get(d.ip) || defaultCommunity;
-            }
-            return {
-              ...d,
-              community: comm
-            };
-          });
+          const mergedDevices = mergeIncomingDevices(db.devices || [], body.devices, db.settings?.defaultCommunity);
 
           if (JSON.stringify(db.devices) !== JSON.stringify(mergedDevices)) {
             db.devices = mergedDevices;
@@ -3987,19 +4068,9 @@ const server = http.createServer(async (req, res) => {
           if (req.user?.role === 'Admin') {
             const validation = validateSettings(body.settings);
             if (validation.valid) {
-              const prev = db.settings || {};
-              const next = { ...prev, ...validation.cleanSettings };
-              if (
-                prev.defaultCommunity !== next.defaultCommunity ||
-                prev.defaultModule !== next.defaultModule ||
-                prev.prometheusUrl !== next.prometheusUrl
-              ) {
-                devicesOrSnmpChanged = true;
-              }
-              if (prev.refreshInterval !== next.refreshInterval) {
-                pollerChanged = true;
-              }
-              db.settings = next;
+              const applied = applySettingsUpdate(db, validation.cleanSettings);
+              if (applied.snmpChanged) devicesOrSnmpChanged = true;
+              if (applied.pollerChanged) pollerChanged = true;
             }
           }
         }
@@ -4087,22 +4158,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { ok: false, error: 'Expected array of devices' });
         }
         await updateDb(db => {
-          const existingCommunityMap = new Map();
-          (db.devices || []).forEach(d => {
-            if (d && d.ip) existingCommunityMap.set(d.ip, d.community);
-          });
-          const defaultCommunity = db.settings?.defaultCommunity || 'public';
-
-          db.devices = incomingDevices.map(d => {
-            let comm = d.community;
-            if (!comm || comm === '***') {
-              comm = existingCommunityMap.get(d.ip) || defaultCommunity;
-            }
-            return {
-              ...d,
-              community: comm
-            };
-          });
+          db.devices = mergeIncomingDevices(db.devices || [], incomingDevices, db.settings?.defaultCommunity);
         });
         schedulePrometheusSync('devices_updated');
         return sendJson(res, 200, { ok: true, count: incomingDevices.length, message: `Saved ${incomingDevices.length} devices to server` });
@@ -4137,19 +4193,9 @@ const server = http.createServer(async (req, res) => {
         let pollerChanged = false;
 
         await updateDb(db => {
-          const prev = db.settings || {};
-          const next = { ...prev, ...validation.cleanSettings };
-          if (
-            prev.defaultCommunity !== next.defaultCommunity ||
-            prev.defaultModule !== next.defaultModule ||
-            prev.prometheusUrl !== next.prometheusUrl
-          ) {
-            snmpChanged = true;
-          }
-          if (prev.refreshInterval !== next.refreshInterval) {
-            pollerChanged = true;
-          }
-          db.settings = next;
+          const applied = applySettingsUpdate(db, validation.cleanSettings);
+          snmpChanged = applied.snmpChanged;
+          pollerChanged = applied.pollerChanged;
         });
 
         if (snmpChanged) {
@@ -4289,19 +4335,9 @@ const server = http.createServer(async (req, res) => {
             let pollerChanged = false;
             let snmpChanged = false;
             await updateDb(db => {
-              const prev = db.settings || {};
-              const next = { ...prev, ...validation.cleanSettings };
-              if (
-                prev.defaultCommunity !== next.defaultCommunity ||
-                prev.defaultModule !== next.defaultModule ||
-                prev.prometheusUrl !== next.prometheusUrl
-              ) {
-                snmpChanged = true;
-              }
-              if (prev.refreshInterval !== next.refreshInterval) {
-                pollerChanged = true;
-              }
-              db.settings = next;
+              const applied = applySettingsUpdate(db, validation.cleanSettings);
+              snmpChanged = applied.snmpChanged;
+              pollerChanged = applied.pollerChanged;
             });
             if (snmpChanged) schedulePrometheusSync('settings_snmp_changed');
             if (pollerChanged) restartBackendPollers();

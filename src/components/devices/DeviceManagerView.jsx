@@ -471,7 +471,9 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
                       </td>
                       <td style={{ padding: '12px 14px' }}>
                         <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{dev.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>SNMP: {dev.community || 'public'}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          SNMP: {dev.hasCustomCommunity ? 'Custom Override' : 'Default'}
+                        </div>
                       </td>
                       <td style={{ padding: '12px 14px', fontFamily: 'var(--font-mono)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

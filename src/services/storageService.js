@@ -34,25 +34,28 @@ async function apiRequest(endpoint, method = 'GET', data = null) {
       headers: {
         'Content-Type': 'application/json',
       },
+      credentials: 'include',
       signal: AbortSignal.timeout(6000),
     };
     if (data && (method === 'POST' || method === 'PUT')) {
       options.body = JSON.stringify(data);
     }
     const res = await fetch(`${API_BASE}${endpoint}`, options);
-    if (!res.ok) {
-      console.warn(`[Storage API] ${method} ${endpoint} failed with HTTP ${res.status}`);
-      return null;
-    }
     const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
+    const parsedBody = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
+    if (!res.ok) {
+      const errMsg = parsedBody?.error || parsedBody?.message || `HTTP ${res.status} ${res.statusText}`;
+      console.warn(`[Storage API] ${method} ${endpoint} failed with HTTP ${res.status}: ${errMsg}`);
+      return { ok: false, status: res.status, error: errMsg };
+    }
+    if (!parsedBody) {
       console.warn(`[Storage API] ${method} ${endpoint} returned non-JSON response`);
       return null;
     }
-    return await res.json();
+    return parsedBody;
   } catch (err) {
     console.warn(`[Storage API] ${method} ${endpoint} network error:`, err.message);
-    return null;
+    return { ok: false, error: err.message };
   }
 }
 

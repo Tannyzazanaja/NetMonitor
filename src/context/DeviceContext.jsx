@@ -405,6 +405,28 @@ export function DeviceProvider({ children }) {
 
     const profile = detectOSAndType(deviceInput);
     const cleanSiteId = deviceInput.siteId && deviceInput.siteId !== UNASSIGNED_SITE_ID ? String(deviceInput.siteId).trim() : '';
+    const existingDevice = isEdit
+      ? customDevices.find(d => d.ip === (originalIp || ip))
+      : null;
+    const rawCommunity = deviceInput.community !== undefined && deviceInput.community !== null
+      ? String(deviceInput.community).trim()
+      : '';
+
+    let resolvedCommunity = '';
+    let resolvedHasCustom = false;
+    let clearCommunityFlag = false;
+    if (deviceInput.clearCommunity === true) {
+      resolvedCommunity = '';
+      resolvedHasCustom = false;
+      clearCommunityFlag = true;
+    } else if (rawCommunity && rawCommunity !== '***') {
+      resolvedCommunity = rawCommunity;
+      resolvedHasCustom = true;
+    } else if (existingDevice?.hasCustomCommunity) {
+      resolvedCommunity = existingDevice.community || '***';
+      resolvedHasCustom = true;
+    }
+
     const newDevice = {
       ip,
       name: deviceInput.name || ip,
@@ -413,7 +435,9 @@ export function DeviceProvider({ children }) {
         ? 'network' : (deviceInput.type === 'server' ? 'server' : 'endpoint'),
       siteId: cleanSiteId,
       location: deviceInput.location || '',
-      community: deviceInput.community || 'public',
+      community: resolvedCommunity,
+      hasCustomCommunity: resolvedHasCustom,
+      ...(clearCommunityFlag ? { clearCommunity: true } : {}),
       module: deviceInput.module || 'if_mib',
       vendor: deviceInput.vendor || profile.vendor,
       model: deviceInput.model || profile.model || deviceInput.os || '',
@@ -471,6 +495,10 @@ export function DeviceProvider({ children }) {
 
       const profile = detectOSAndType(deviceInput);
       const cleanSiteId = deviceInput.siteId && deviceInput.siteId !== UNASSIGNED_SITE_ID ? String(deviceInput.siteId).trim() : '';
+      const rawComm = deviceInput.community !== undefined && deviceInput.community !== null
+        ? String(deviceInput.community).trim()
+        : '';
+      const hasCustomComm = Boolean(rawComm && rawComm !== '***' && deviceInput.hasCustomCommunity !== false);
       const newDevice = {
         ip,
         name: rawName,
@@ -479,7 +507,8 @@ export function DeviceProvider({ children }) {
           ? 'network' : (deviceInput.type === 'server' ? 'server' : 'endpoint'),
         siteId: cleanSiteId,
         location: deviceInput.location || '',
-        community: deviceInput.community || 'public',
+        community: hasCustomComm ? rawComm : '',
+        hasCustomCommunity: hasCustomComm,
         module: deviceInput.module || 'if_mib',
         vendor: deviceInput.vendor || profile.vendor,
         model: deviceInput.model || profile.model || deviceInput.os || '',

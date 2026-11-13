@@ -139,13 +139,15 @@ export function ScannerModal({ isOpen, onClose }) {
       for (const ip of selectedIps) {
         const dev = results.find(r => r.ip === ip);
         if (dev) {
+          const customComm = community.trim();
           devicesToAdd.push({
             ip: dev.ip,
             name: dev.name || dev.sysName || dev.ip,
             type: dev.type || 'switch',
             vendor: dev.vendor || 'Cisco',
             model: (dev.os || dev.sysDescr || '').substring(0, 50),
-            community: dev.community,
+            community: customComm && customComm !== '***' ? customComm : '',
+            hasCustomCommunity: Boolean(customComm && customComm !== '***'),
             siteId: targetSiteId || '',
             location: '',
             module: dev.module || settings?.defaultModule || 'if_mib'
