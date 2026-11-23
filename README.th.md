@@ -5,13 +5,12 @@
 </p>
 
 <p align="center">
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-18.x%20%7C%2020.x-339933?logo=node.js&logoColor=white" alt="Node.js"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.x%20%7C%2022.x-339933?logo=node.js&logoColor=white" alt="Node.js"></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.x-61DAFB?logo=react&logoColor=black" alt="React"></a>
-  <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-5.x-646CFF?logo=vite&logoColor=white" alt="Vite"></a>
+  <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-8.x-646CFF?logo=vite&logoColor=white" alt="Vite"></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white" alt="Docker"></a>
   <a href="https://prometheus.io/"><img src="https://img.shields.io/badge/Prometheus-2.45+-E6522C?logo=prometheus&logoColor=white" alt="Prometheus"></a>
   <a href="https://nginx.org/"><img src="https://img.shields.io/badge/Nginx-1.25%20Alpine-009639?logo=nginx&logoColor=white" alt="Nginx"></a>
-  <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/TailwindCSS-3.x-06B6D4?logo=tailwindcss&logoColor=white" alt="TailwindCSS"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
 </p>
 
@@ -53,9 +52,11 @@
   - แยกความแตกต่างอย่างชัดเจนระหว่าง **`0.00 Mbps`** (อุปกรณ์ออนไลน์ ลิงก์ทำงานปกติแต่ไม่มีแพ็กเก็ตวิ่ง) กับคำว่า **`No Data`** (อุปกรณ์ออฟไลน์ หรือดึงข้อมูลไม่ได้)
   - รองรับเคาน์เตอร์ 64-bit High Capacity (`ifHCInOctets`, `ifHCOutOctets`) สำหรับทราฟฟิกระดับ Gigabit+
 - **รองรับอุปกรณ์หลากหลายยี่ห้อ (Multi-Vendor SNMP)**:
-  - มีโปรไฟล์ MIB สำหรับ Cisco, MikroTik, Synology NAS, เซิร์ฟเวอร์ Linux/Windows และอุปกรณ์ Generic MIB-II (`if_mib`)
-- **แผนที่โครงข่าย (Semi-Automatic Topology)**:
-  - ลากย้ายตำแหน่งโหนดและจัดเก็บพิกัดอัตโนมัติ พร้อมเส้นเชื่อมโยงแสดงสถานะแบนด์วิดท์ของแต่ละลิงก์
+  - มีโปรไฟล์ MIB สำหรับ Cisco (`cisco_switch`, `cisco_sb`), HPE/Aruba (`aruba_switch`), Huawei (`huawei_switch`), MikroTik (`mikrotik_router`), Synology NAS (`synology`), APC UPS (`apcups`), เซิร์ฟเวอร์ Linux/Windows (`host_resources`) และอุปกรณ์ Generic MIB-II (`if_mib`)
+- **การบริหารจัดการหลายโรงงาน / หลายสาขา (Multi-Site & All Switches Overview)**:
+  - แบ่งหมวดหมู่อุปกรณ์ตาม **Site งาน / โรงงาน** จับคู่ Site อัตโนมัติจากวง IP Subnet / CIDR และมีแท็บ **รวม Switch ทุกโรงงาน (All Switches Overview)** สำหรับตรวจสอบสุขภาพ Switch ทุกตัวในหน้าเดียว
+- **แผนที่โครงข่ายอัจฉริยะ (Enterprise Topology Discovery)**:
+  - ค้นหาเส้นทางเชื่อมต่ออัตโนมัติผ่าน LLDP, CDP, Bridge FDB และ STP พร้อมมุมมอง Hierarchical, Force-Directed, Radar, Free Drag และ 4-Tier Grid
 - **ระบบกู้คืนข้อมูลมาตรฐานความปลอดภัย**:
   - ส่งออกและนำเข้าไฟล์ Backup ด้วยการตรวจสอบรหัส **SHA-256 Checksum** ป้องกันไฟล์เสียหายหรือถูกแก้ไข
 
@@ -248,23 +249,32 @@ NetMonitor มีระบบแบ่งสิทธิ์ผู้ใช้แ
 
 ---
 
-## 8. การจัดการอุปกรณ์และโปรไฟล์ SNMP
+## 8. การจัดการอุปกรณ์, Site งาน และโปรไฟล์ SNMP
+
+### การจัดการรายชื่อ Site งาน / โรงงาน
+1. ไปที่เมนู **Settings** > หมวดหมู่ **จัดการ Site งาน / โรงงาน**
+2. เพิ่มชื่อโรงงาน/Site, รหัสย่อ (เช่น `FAC1`, `HQ`), สี Badge และวง **IP Subnet / CIDR** (เช่น `10.10.0.0/16`)
+3. สามารถสลับดูข้อมูลเฉพาะโรงงานที่สนใจได้จาก **Global Site Filter Dropdown** บนแถบด้านบนสุด หรือในหน้า **Active Device Status Matrix**
 
 ### การเพิ่มอุปกรณ์เข้าระบบ
-1. ไปที่เมนู **Devices** > คลิกปุ่ม **Add Device**
-2. กรอกชื่ออุปกรณ์, IP Address, ชนิดอุปกรณ์ (Switch, Router, Firewall, Server, AP)
+1. ไปที่เมนู **Device Manager** > คลิกปุ่ม **เพิ่มอุปกรณ์ (Add Device)** หรือ **สแกนเครือข่าย (Network Scanner)**
+2. กรอกชื่ออุปกรณ์, IP Address, ชนิดอุปกรณ์ และเลือก **Site / โรงงาน** (ระบบจะช่วยเลือก Site อัตโนมัติหาก IP ตรงกับ Subnet ที่ตั้งไว้)
 3. เลือก SNMP Module ให้ตรงกับรุ่นของอุปกรณ์:
-   - `if_mib`: สวิตช์และเราเตอร์ทั่วไปตามมาตรฐาน MIB-II
-   - `cisco`: สวิตช์และเราเตอร์ Cisco (Catalyst 2960, 3850, 9300, ISR, Nexus)
-   - `mikrotik`: เราเตอร์และสวิตช์ MikroTik RouterOS
+   - `if_mib`: สวิตช์และเราเตอร์ทั่วไปตามมาตรฐาน MIB-II / RFC 2863
+   - `cisco_switch`: สวิตช์และเราเตอร์ Cisco Catalyst / IOS / IOS-XE / Nexus
+   - `cisco_sb`: สวิตช์ Cisco Small Business (CBS350, C1200, C1300, SG300/500)
+   - `aruba_switch`: สวิตช์ HPE / Aruba ProCurve และ ArubaOS-S
+   - `huawei_switch`: สวิตช์ Huawei VRP S-Series / CloudEngine
+   - `mikrotik_router`: เราเตอร์และสวิตช์ MikroTik RouterOS
    - `synology`: อุปกรณ์จัดเก็บข้อมูล Synology NAS
-   - `server`: เครื่องเซิร์ฟเวอร์ Linux และ Windows
-4. ระบุ SNMP Community String (เช่น `public` หรือ Community ประจำองค์กร)
+   - `apcups`: เครื่องสำรองไฟ APC Smart-UPS
+   - `host_resources`: เครื่องเซิร์ฟเวอร์ Linux และ Windows
+4. สำหรับ **SNMP Community Override**: เว้นว่างไว้เพื่อให้สืบทอดค่า **Default SNMP Community** จากหน้า Settings อัตโนมัติ หรือระบุค่าเฉพาะเมื่ออุปกรณ์ตัวนั้นใช้ Community ต่างจากค่าเริ่มต้นของระบบ
 
-เมื่อเพิ่มอุปกรณ์สำเร็จ ระบบจะสร้างไฟล์ Target อัตโนมัติ:
-- `/etc/prometheus/targets/snmp_targets.yml`
-- `/etc/prometheus/targets/blackbox_targets.yml`
-โดย Prometheus จะตรวจพบอุปกรณ์ใหม่ภายใน 15 วินาทีโดยไม่ต้องรีสตาร์ตระบบ
+เมื่อเพิ่มหรือแก้ไขอุปกรณ์สำเร็จ ระบบจะสร้างไฟล์ Target อัตโนมัติแบบ Atomic Write:
+- `/etc/prometheus/targets/snmp/netmonitor.yml` (พร้อมแนบป้ายกำกับ `site_id`, `site`, `module`, `auth`)
+- `/etc/prometheus/targets/blackbox/netmonitor.yml`
+โดยระบบจะสั่ง Reload Prometheus อัตโนมัติทันทีโดยไม่ต้องรีสตาร์ตเซอร์วิส
 
 ---
 
