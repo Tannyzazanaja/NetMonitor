@@ -1,242 +1,174 @@
-<div align="center">
+# NetMonitor
 
-# 🌐 NetMonitor Enterprise
-### แพลตฟอร์มเฝ้าระวัง สังเกตการณ์ และบริหารจัดการเครือข่ายระดับองค์กร
-*(Enterprise Network Observability, Multi-Site Telemetry & Topology Platform)*
-
-<p align="center">
-  <a href="#-ภาพรวมระบบ-system-overview">ภาพรวมระบบ</a> •
-  <a href="#-ฟีเจอร์หลัก-core-capabilities">ฟีเจอร์หลัก</a> •
-  <a href="#-สถาปัตยกรรมระบบ-system-architecture">สถาปัตยกรรม</a> •
-  <a href="#-เริ่มต้นใช้งานด่วน-quick-start">เริ่มต้นใช้งาน</a> •
-  <a href="#-คู่มือและเอกสารอ้างอิง-documentation">เอกสารคู่มือ</a>
-</p>
-
-<p align="center">
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.x%20%7C%2022.x-339933?logo=node.js&logoColor=white" alt="Node.js"></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.x-61DAFB?logo=react&logoColor=black" alt="React"></a>
-  <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-8.x-646CFF?logo=vite&logoColor=white" alt="Vite"></a>
-  <a href="https://prometheus.io/"><img src="https://img.shields.io/badge/Prometheus-2.45+-E6522C?logo=prometheus&logoColor=white" alt="Prometheus"></a>
-  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white" alt="Docker"></a>
-  <a href="https://nginx.org/"><img src="https://img.shields.io/badge/Nginx-1.25%20Alpine-009639?logo=nginx&logoColor=white" alt="Nginx"></a>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-</p>
-
-</div>
+ระบบมอนิเตอร์เครือข่ายและสถานะอุปกรณ์ภายในองค์กร ใช้สำหรับติดตามสถานะออนไลน์ (ICMP Ping), ปริมาณทราฟฟิกเข้า-ออก, สุขภาพของอุปกรณ์เครือข่าย (CPU, RAM, อุณหภูมิ, PoE, พัดลม, PSU) และผังการเชื่อมต่อระหว่างสวิตช์ (Topology Map) โดยรองรับการแบ่งหมวดหมู่อุปกรณ์แยกตามโรงงานหรือ Site งาน
 
 ---
 
-## 📌 ภาพรวมระบบ (System Overview)
+## ระบบนี้ทำอะไรได้บ้าง
 
-**NetMonitor Enterprise** คือระบบ Network Monitoring & Observability สำหรับศูนย์ปฏิบัติการเครือข่าย (**NOC**), โรงงานอุตสาหกรรมหลายสาขา (**Multi-Site / Multi-Factory**) และดาต้าเซ็นเตอร์ ออกแบบมาให้ **ติดตั้งง่าย รวดเร็ว ไม่พึ่งพาฐานข้อมูลภายนอกขนาดใหญ่** โดยรวมการทำงานสำคัญไว้ในหน้าจอเดียว:
-
-- **ตรวจจับสถานะออนไลน์และ Ping Latency แบบ Real-Time** ผ่าน Blackbox ICMP Probe ร่วมกับระบบตรวจสอบซ้ำเพื่อป้องกันการแจ้งเตือนหลอก (*Anti-Flap False Offline Protection*)
-- **ดึงข้อมูลสุขภาพอุปกรณ์เชิงลึกผ่าน SNMP** (CPU, Memory, Temperature, PoE Power, Fans, PSU, Uptime และ Bandwidth In/Out 64-bit)
-- **บริหารจัดการแยกตามโรงงาน / Site งาน** พร้อมตัวกรองระดับ Global และหน้ารวมสถานะ Switch ทุกโรงงาน (**All Switches Overview**)
-- **สร้างแผนที่โครงสร้างเครือข่ายอัตโนมัติ (Enterprise Topology Map)** จากโปรโตคอล LLDP, CDP, Bridge FDB และ Spanning Tree
-
----
-
-## ✨ ฟีเจอร์หลัก (Core Capabilities)
-
-| หมวดหมู่การทำงาน | รายละเอียดความสามารถ |
-| :--- | :--- |
-| 🖥️ **NOC Dashboard & TV Matrix** | แดชบอร์ดสรุปภาพรวมทราฟฟิก WAN, Top Talkers และตาราง **Active Device Status Matrix** ที่แสดงสถานะอุปกรณ์ทุกตัวเป็นเม็ดสีแบบเรียลไทม์ รองรับโหมดเต็มจอ (**TV Wallboard Mode / F11**) และลิงก์แชร์หน้าจอแบบดูอย่างเดียว |
-| 🏭 **Multi-Site / Multi-Factory** | จัดหมวดหมู่อุปกรณ์แยกตาม **Site งาน / โรงงาน** ตั้งค่ารหัสย่อ สีป้ายกำกับ และวง **IP Subnet / CIDR** เพื่อจับคู่อุปกรณ์เข้ากับโรงงานอัตโนมัติขณะเพิ่มหรือสแกนเครือข่าย พร้อมระบบกรองข้อมูลตาม Site ทั่วทั้งระบบ |
-| 🔀 **All Switches Overview** | แท็บศูนย์รวม Switch ทุกโรงงานในหน้า Device Manager แสดงการ์ดสรุปสุขภาพแยกตามโรงงาน พร้อมตาราง Telemetry ครบทุกค่า (`CPU`, `RAM`, `Temp`, `PoE`, `Uptime`, `Latency`) สลับมุมมอง Table / NOC Grid และ Export CSV ได้ทันที |
-| 🗺️ **Interactive Topology Map** | ค้นหาความเชื่อมโยงระหว่างพอร์ตของอุปกรณ์อัตโนมัติผ่าน **LLDP / CDP / MAC Table** แสดงผลได้ทั้งแบบ **Hierarchical**, **Force-Directed**, **Radar**, **Free Drag** และ **4-Tier Grid** พร้อมแสดงสถานะสายเชื่อมโยง |
-| 🔔 **Smart Alerting & Anti-Flap** | แจ้งเตือนอัตโนมัติเมื่ออุปกรณ์ออฟไลน์, Ping สูง, CPU/RAM/อุณหภูมิเกินเกณฑ์ หรืออุปกรณ์เพิ่งรีบูต มีกลไก **Direct ICMP Verification** ลดปัญหา False Alert และส่งแจ้งเตือนผ่าน **LINE Messaging API / Webhook** |
-| 🔐 **Enterprise Security & RBAC** | แบ่งสิทธิ์ผู้ใช้งาน 3 ระดับ (**Admin**, **Editor**, **Viewer**), เข้ารหัสรหัสผ่านด้วย **PBKDF2 (SHA-512, 100,000 รอบ)**, ซ่อนค่า SNMP Community String บน Backend เสมอ และมีระบบสำรองข้อมูลพร้อมตรวจ **SHA-256 Checksum** |
+- **Dashboard และตารางสถานะอุปกรณ์ (Status Matrix)**  
+  ดูภาพรวมอุปกรณ์ทั้งหมดในหน้าเดียว แสดงสถานะออนไลน์/ออฟไลน์เป็นตารางสีที่อัปเดตอัตโนมัติโดยไม่ต้องรีเฟรชหน้าเว็บ รองรับการเปิดเต็มหน้าจอสำหรับขึ้นจอมอนิเตอร์กลาง (TV Mode / F11) และสร้างลิงก์แชร์หน้าจอแบบดูอย่างเดียวได้
+- **แยกหมวดหมู่ตามโรงงาน / Site งาน**  
+  เพิ่มรายชื่อโรงงาน รหัสย่อ สีประจำโรงงาน และกำหนดวง IP Subnet / CIDR ในหน้า Settings เพื่อให้ระบบจับคู่อุปกรณ์เข้ากับโรงงานให้อัตโนมัติตอนเพิ่มหรือสแกน IP พร้อมตัวกรองเลือกดูข้อมูลเฉพาะโรงงานได้จากทุกหน้า
+- **หน้ารวม Switch ทุกโรงงาน (All Switches Overview)**  
+  ดูสถานะและค่าทรัพยากรของ Switch ทุกตัวจากทุกโรงงานรวมกันในตารางเดียว (`CPU`, `Memory`, `Temp`, `PoE`, `Uptime`, `Ping`) จัดกลุ่มตามโรงงาน เรียงลำดับตามความผิดปกติ และส่งออกเป็นไฟล์ CSV ได้
+- **ผังโครงสร้างเครือข่าย (Topology Map)**  
+  ดึงข้อมูลการเชื่อมต่อระหว่างพอร์ตของสวิตช์อัตโนมัติผ่าน LLDP, CDP และ MAC Address Table เลือกจัดวางผังได้หลายรูปแบบหรือลากจัดตำแหน่งเองแล้วบันทึกพิกัดเก็บไว้ได้
+- **ระบบแจ้งเตือนพร้อมกรองแจ้งเตือนหลอก (False Offline Protection)**  
+  เมื่อผลการดึงข้อมูลขาดหาย ระบบจะยิง Ping ตรวจสอบซ้ำก่อนแจ้งเตือนว่าอุปกรณ์ดับ ช่วยลดปัญหาแจ้งเตือนค้างหรือกระพริบหลอก รองรับการส่งแจ้งเตือนผ่านหน้าเว็บ เสียงเตือน และ LINE / Webhook
+- **ระบบสิทธิ์ผู้ใช้งานและการสำรองข้อมูล**  
+  แบ่งสิทธิ์เป็น 3 ระดับ (`Admin`, `Editor`, `Viewer`) ซ่อนค่า SNMP Community String ไว้เฉพาะฝั่ง Backend และสามารถ Export / Restore ข้อมูลทั้งหมดของระบบเป็นไฟล์ JSON ได้
 
 ---
 
-## 🏗️ สถาปัตยกรรมระบบ (System Architecture)
+## โครงสร้างการทำงาน
 
-```mermaid
-flowchart LR
-    subgraph Network["🏭 อุปกรณ์เครือข่ายตามโรงงาน (Multi-Site Network)"]
-        SW["Switches / Core Switches\n(Cisco, Aruba, HPE, Huawei, MikroTik)"]
-        FW["Firewalls / Routers / Servers / NAS"]
-    end
+ระบบประกอบด้วยเซอร์วิสหลักที่ทำงานร่วมกันดังนี้:
 
-    subgraph Collectors["📡 Telemetry Collectors"]
-        BB["Blackbox Exporter (:9115)\nICMP Ping & Reachability"]
-        SE["SNMP Exporter (:9116)\n64-bit Traffic, CPU, RAM, PoE, LLDP/CDP"]
-    end
-
-    subgraph Core["⚙️ NetMonitor Core Stack"]
-        PROM["Prometheus TSDB (:9090)\nTime-Series Metrics & Targets"]
-        API["NetMonitor Backend (:5001)\nNode.js API • SSE Push • Alert & Topology Engine"]
-        DB[("Atomic JSON DB\n(data/db.json + .bak)")]
-    end
-
-    subgraph Client["🖥️ Web Interface"]
-        NGINX["Nginx Reverse Proxy (:80 / :443)"]
-        UI["React 19 NOC Dashboard\nReal-Time SSE Stream"]
-    end
-
-    SW & FW <-->|"ICMP Echo"| BB
-    SW & FW <-->|"SNMP v2c (UDP 161)"| SE
-    BB & SE -->|"Scrape 15s / 60s"| PROM
-    API -->|"Auto-Sync Targets"| PROM
-    PROM -->|"PromQL Telemetry"| API
-    API <-->|"Atomic Read/Write"| DB
-    API ==>|"Real-Time SSE Stream"| NGINX ==> UI
-```
+1. **Blackbox Exporter (`:9115`)** — ยิง ICMP Ping ไปยังอุปกรณ์เพื่อเช็กสถานะออนไลน์และวัดค่า Latency ทุก 15 วินาที
+2. **SNMP Exporter (`:9116`)** — ดึงข้อมูลทราฟฟิกพอร์ต, CPU, RAM, อุณหภูมิ, PoE และข้อมูลเพื่อนบ้าน LLDP/CDP จากอุปกรณ์ผ่าน SNMP v2c (UDP 161)
+3. **Prometheus (`:9090`)** — เก็บข้อมูลสถิติย้อนหลัง (Time-Series) โดยอ่านรายชื่ออุปกรณ์จากไฟล์ Target ที่ Backend สร้างให้อัตโนมัติ
+4. **NetMonitor Backend (`:5001`)** — เซิร์ฟเวอร์ Node.js ทำหน้าที่จัดการข้อมูลอุปกรณ์/โรงงานใน `data/db.json`, สร้างไฟล์ Target ให้ Prometheus, ประมวลผลการแจ้งเตือน และส่งข้อมูลสดขึ้นหน้าเว็บผ่าน Server-Sent Events (SSE)
+5. **Web Frontend & Nginx (`:80 / :443`)** — หน้าเว็บ React สำหรับผู้ใช้งานและผู้ดูแลระบบ
 
 ---
 
-## ⚡ เริ่มต้นใช้งานด่วน (Quick Start)
+## การติดตั้งและรันระบบ
 
-### วิธีที่ 1: ติดตั้งด้วย Docker Compose (แนะนำสำหรับ Production)
-
-รันชุดคำสั่งด้านล่างเพื่อเปิดใช้งานระบบทั้งหมด (Nginx, NetMonitor Backend/Frontend, Prometheus, Blackbox Exporter, SNMP Exporter และ Grafana):
+### 1. ติดตั้งสำหรับใช้งานจริงด้วย Docker Compose
 
 ```bash
-# 1. ดึงซอร์สโค้ดและเข้าสู่โฟลเดอร์โปรเจกต์
+# 1. ดึงโค้ดลงเซิร์ฟเวอร์
 git clone <REPOSITORY_URL> /opt/netmonitor
 cd /opt/netmonitor
 
-# 2. สร้างไฟล์ตั้งค่าสภาพแวดล้อม (.env)
+# 2. สร้างไฟล์ .env จากไฟล์ตัวอย่าง แล้วแก้ไขรหัสผ่านและค่า SNMP เริ่มต้น
 cp .env.example .env
-# แก้ไขไฟล์ .env เพื่อกำหนดรหัสผ่าน EMERGENCY_PASSWORD และ DEFAULT_SNMP_COMMUNITY
 
-# 3. สร้างและเปิดใช้งาน Container ทั้งหมด
+# 3. สั่งสร้างและรัน Container ทั้งหมด
 docker compose up -d --build
 ```
 
-หรือใช้สคริปต์ติดตั้งอัตโนมัติพร้อมระบบตรวจสอบความพร้อมของเครื่อง (Pre-Flight & Healthcheck):
+หรือรันผ่านสคริปต์ติดตั้งที่จะช่วยตรวจเช็กความพร้อมของเครื่องและสร้าง Secret Key ให้อัตโนมัติ:
+
 ```bash
 chmod +x deploy.sh
 ./deploy.sh
 ```
 
-> 💡 **การเข้าใช้งาน:** เปิดเบราว์เซอร์ไปที่ `http://<Server-IP>` (หรือ `http://localhost`) แล้วเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบที่ตั้งไว้ใน `.env` (หรือตั้งค่าผ่านหน้า Setup Wizard ในการเปิดใช้งานครั้งแรก)
+เมื่อรันเสร็จแล้ว สามารถเปิดเข้าใช้งานผ่านเบราว์เซอร์ได้ที่ `http://<IP-ของเซิร์ฟเวอร์>`
 
 ---
 
-### วิธีที่ 2: รันโหมดพัฒนาและทดสอบบนเครื่อง (Local Development)
+### 2. รันบนเครื่องสำหรับพัฒนาหรือแก้ไขโค้ด (Local Development)
 
 ```bash
-# 1. ติดตั้ง Dependencies ของ Frontend และ Backend
+# ติดตั้งแพ็กเกจของ Frontend และ Backend
 npm install
 cd server && npm install && cd ..
 
-# 2. รัน Backend API Server (พอร์ต 5001)
+# รัน Backend API (พอร์ต 5001)
 node server/server.js
 
-# 3. เปิดอีก Terminal เพื่อรัน Frontend Dev Server (พอร์ต 5173)
+# เปิดอีก Terminal เพื่อรันหน้าเว็บโหมด Dev (พอร์ต 5173)
 npm run dev
 ```
 
 ---
 
-## 🔌 พอร์ตและเซอร์วิสในระบบ (Service Ports)
+## พอร์ตที่ใช้งาน
 
-| เซอร์วิส | พอร์ตมาตรฐาน | หน้าที่การทำงาน | การเปิดเข้าถึง |
-| :--- | :---: | :--- | :--- |
-| **Nginx Gateway** | `80` / `443` | ทางเข้าหลักสำหรับหน้าเว็บ Dashboard, REST API และ SSE Stream | เปิดให้ผู้ใช้งานเข้าถึง |
-| **NetMonitor Backend** | `5001` | Node.js API, ระบบจัดการอุปกรณ์/Site, Alert Poller และ Topology Crawler | ภายในเครื่อง (`127.0.0.1`) |
-| **Prometheus TSDB** | `9090` | ฐานข้อมูล Time-Series เก็บสถิติทราฟฟิกและสถานะอุปกรณ์ย้อนหลัง | ภายในเครื่อง (`127.0.0.1`) |
-| **Blackbox Exporter** | `9115` | ตรวจสอบสถานะออนไลน์และวัดค่า Ping Latency ผ่าน ICMP | ภายในเครื่อง (`127.0.0.1`) |
-| **SNMP Exporter** | `9116` | แปลงข้อมูล SNMP OIDs จากอุปกรณ์เครือข่ายเป็น Prometheus Metrics | ภายในเครื่อง (`127.0.0.1`) |
-| **Grafana** *(Optional)* | `3000` | แดชบอร์ดวิเคราะห์กราฟขั้นสูงเชื่อมต่อกับข้อมูลจาก Prometheus | ภายในเครื่อง (`127.0.0.1`) |
+| เซอร์วิส | พอร์ต | รายละเอียด |
+| :--- | :---: | :--- |
+| Nginx | `80`, `443` | หน้าเว็บหลักและ Reverse Proxy สำหรับเชื่อมต่อ API / SSE |
+| NetMonitor Backend | `5001` | REST API, ระบบจัดการข้อมูลอุปกรณ์ และการส่งข้อมูลเรียลไทม์ |
+| Prometheus | `9090` | ฐานข้อมูลเก็บค่าสถิติและสถานะการ Scrape ของแต่ละ Target |
+| Blackbox Exporter | `9115` | ตัวตรวจสอบสถานะ ICMP Ping |
+| SNMP Exporter | `9116` | ตัวดึงข้อมูล SNMP จากอุปกรณ์เครือข่าย |
+| Grafana *(ถ้าเปิดใช้)* | `3000` | หน้าแสดงกราฟวิเคราะห์ข้อมูลเพิ่มเติมจาก Prometheus |
 
 ---
 
-## 📡 โปรไฟล์ SNMP ที่รองรับ (Supported SNMP Modules)
+## การเลือก SNMP Module ตามชนิดอุปกรณ์
 
-ระบบสามารถเลือกโปรไฟล์ SNMP ให้เหมาะกับยี่ห้อและรุ่นของอุปกรณ์โดยอัตโนมัติ (หรือกำหนดเองรายอุปกรณ์):
+เวลาเพิ่มอุปกรณ์หรือสแกนเครือข่าย ระบบจะเลือกโปรไฟล์ SNMP ให้อัตโนมัติตามยี่ห้อ หรือสามารถเลือกเองให้ตรงกับอุปกรณ์ได้ตามตารางนี้:
 
-| SNMP Module | อุปกรณ์ที่รองรับ | ข้อมูลที่ดึง (Metrics) |
+| ชื่อ Module | อุปกรณ์ที่เหมาะสม | ข้อมูลที่ได้ |
 | :--- | :--- | :--- |
-| `if_mib` | อุปกรณ์เครือข่ายมาตรฐานทุกยี่ห้อ (RFC 2863) | สถานะพอร์ต, ทราฟฟิก 64-bit In/Out, ข้อมูลพื้นฐานและ LLDP/CDP |
-| `cisco_switch` | Cisco Catalyst / IOS / IOS-XE / Nexus | ทราฟฟิกพอร์ต, CPU 5m, Memory Pool, อุณหภูมิ, พัดลม, PSU, PoE, LLDP/CDP |
-| `cisco_sb` | Cisco Small Business (CBS350, C1200, C1300, SG300/500) | ทราฟฟิกพอร์ต, Radlan CPU/Memory, PoE และโครงสร้างพอร์ต |
-| `aruba_switch` | HPE / Aruba ProCurve & ArubaOS-S (2530, 2930F, 5400R) | ทราฟฟิกพอร์ต, CPU, Memory, เซนเซอร์ฮาร์ดแวร์ และ LLDP/CDP |
-| `huawei_switch` | Huawei VRP S-Series / CloudEngine (S5700, S6700) | ทราฟฟิกพอร์ต, CPU, Memory และข้อมูลเพื่อนบ้าน LLDP |
-| `mikrotik_router` | MikroTik RouterOS / RouterBOARD (CCR, CRS) | ทราฟฟิกพอร์ต, CPU Load, พื้นที่จัดเก็บข้อมูล และ LLDP |
-| `host_resources` | เซิร์ฟเวอร์ Linux และ Windows (RFC 2790) | CPU Utilization, RAM/Storage Usage และทราฟฟิกการ์ดแลน |
-| `synology` | อุปกรณ์จัดเก็บข้อมูล Synology NAS | สถานะดิสก์, อุณหภูมิ, CPU, Memory และทราฟฟิกเครือข่าย |
-| `apcups` | เครื่องสำรองไฟ APC Smart-UPS | ระดับแบตเตอรี่, โหลดไฟฟ้า, แรงดันไฟ และเวลาสำรองไฟที่เหลือ |
+| `if_mib` | อุปกรณ์เครือข่ายทั่วไปทุกยี่ห้อ | สถานะพอร์ต, ทราฟฟิก In/Out 64-bit, ข้อมูลพื้นฐาน, LLDP/CDP |
+| `cisco_switch` | Cisco Catalyst / IOS / IOS-XE / Nexus | ทราฟฟิก, CPU, Memory, อุณหภูมิ, พัดลม, PSU, PoE, LLDP/CDP |
+| `cisco_sb` | Cisco Small Business (CBS350, C1200, C1300, SG300) | ทราฟฟิก, CPU/Memory ของตระกูล Small Business, PoE |
+| `aruba_switch` | HPE / Aruba ProCurve และ ArubaOS-S (เช่น 2530, 2930F) | ทราฟฟิก, CPU, Memory, เซนเซอร์ตัวเครื่อง, LLDP/CDP |
+| `huawei_switch` | Huawei S-Series / CloudEngine | ทราฟฟิก, CPU, Memory, LLDP |
+| `mikrotik_router` | MikroTik RouterOS / RouterBOARD | ทราฟฟิก, CPU, พื้นที่จัดเก็บข้อมูล, LLDP |
+| `host_resources` | เซิร์ฟเวอร์ Linux และ Windows | CPU, RAM, พื้นที่ดิสก์ และทราฟฟิกการ์ดแลน |
+| `synology` | Synology NAS | สถานะฮาร์ดดิสก์, อุณหภูมิ, CPU, RAM, ทราฟฟิก |
+| `apcups` | เครื่องสำรองไฟ APC UPS | แบตเตอรี่คงเหลือ, โหลดไฟ, แรงดันไฟฟ้า, เวลาสำรองไฟ |
+
+> **หมายเหตุเรื่อง SNMP Community:** ค่าเริ่มต้นสามารถตั้งได้ที่เมนู **Settings > Default SNMP Community** ส่วนในหน้าแก้ไขอุปกรณ์รายตัว หากเว้นช่อง *SNMP Community Override* ว่างไว้ อุปกรณ์ตัวนั้นจะใช้ค่า Default ของระบบโดยอัตโนมัติ
 
 ---
 
-## 📁 โครงสร้างโปรเจกต์ (Project Structure)
+## โครงสร้างโฟลเดอร์สำคัญ
 
 ```text
 network-monitor-react/
 ├── config/
-│   ├── nginx/                 # ไฟล์ตั้งค่า Nginx Reverse Proxy (รองรับ SSE & SSL)
-│   ├── prometheus/            # ไฟล์ตั้งค่า Prometheus (prometheus.yml) และ Blackbox (blackbox.yml)
-│   └── snmp_exporter/         # โปรไฟล์โมดูล SNMP Exporter (snmp.yml)
+│   ├── nginx/                 # ตั้งค่า Nginx Reverse Proxy
+│   ├── prometheus/            # ตั้งค่า Prometheus (prometheus.yml) และ Blackbox (blackbox.yml)
+│   └── snmp_exporter/         # ตั้งค่าโมดูลและ Auth Profile ของ SNMP Exporter (snmp.yml)
 ├── data/
-│   ├── db.json                # ฐานข้อมูลหลักแบบ Atomic JSON (อุปกรณ์, Site, ตั้งค่า, Topology, Alerts)
-│   └── targets/               # ไฟล์ Target ที่ระบบสร้างให้ Prometheus อัตโนมัติ (blackbox/ & snmp/)
+│   ├── db.json                # ไฟล์ข้อมูลหลัก (รายชื่ออุปกรณ์, Site งาน, การตั้งค่า, พิกัด Topology)
+│   └── targets/               # ไฟล์ Target ที่ระบบสร้างให้ Prometheus อัตโนมัติ (blackbox/ และ snmp/)
 ├── server/
-│   ├── server.js              # Backend API Server, SSE Engine, Alert Poller & Target Generator
-│   ├── scanner.js             # ระบบสแกนค้นหาอุปกรณ์ในวงแลนความเร็วสูง (ICMP + TCP + SNMP)
-│   ├── snmpMapper.js          # ตัวจับคู่ Vendor/Model กับ SNMP Module และ Auth Profile
-│   └── services/backup.js     # ระบบสำรองและกู้คืนฐานข้อมูลพร้อมตรวจสอบ SHA-256 Checksum
+│   ├── server.js              # โค้ดหลักฝั่ง Backend API, ตัวดึงข้อมูล SNMP/Alert และตัวสร้างไฟล์ Target
+│   ├── scanner.js             # ระบบสแกนค้นหาอุปกรณ์ในวงแลน
+│   └── snmpMapper.js          # ลอจิกจับคู่ยี่ห้ออุปกรณ์กับ SNMP Module และ Auth Profile
 ├── src/
-│   ├── components/
-│   │   ├── dashboard/         # หน้า NOC Dashboard และ Active Device Status Matrix (TV Mode)
-│   │   ├── devices/           # หน้าจัดการอุปกรณ์, แท็บรวม Switch ทุกโรงงาน (All Switches) และป้าย Site
-│   │   ├── topology/          # หน้าผังโครงสร้างเครือข่าย (Interactive Canvas & 4-Tier Grid)
-│   │   ├── alerts/            # หน้าแจ้งเตือนสดและประวัติการแจ้งเตือนย้อนหลัง
-│   │   ├── analytics/         # หน้าวิเคราะห์ข้อมูลสถิติย้อนหลัง (Historical Analytics)
-│   │   ├── traffic/           # หน้าวิเคราะห์ทราฟฟิกและแบนด์วิดท์ WAN เชิงลึก
-│   │   ├── services/          # หน้าตรวจสอบสุขภาพฮาร์ดแวร์และทรัพยากรของอุปกรณ์
-│   │   └── settings/          # หน้าตั้งค่าระบบ, จัดการรายชื่อ Site/โรงงาน และเกณฑ์การแจ้งเตือน
-│   ├── context/               # React Context (Devices & Sites, Topology, Alerts, Settings, Auth)
-│   └── services/              # API Client, Prometheus PromQL Service, Site & Device Utilities
-├── tests/                     # ชุดทดสอบอัตโนมัติ (Unit, Integration & Security Regression Suites)
-└── docker-compose.yml         # ไฟล์ Orchestration สำหรับรันระบบแบบ Turn-key Production
+│   ├── components/            # หน้าจอแต่ละส่วนของเว็บ (Dashboard, Devices, Topology, Alerts, Settings)
+│   ├── context/               # จัดการ State กลางของแอป (Devices/Sites, Topology, Alerts, Settings, Auth)
+│   └── services/              # ตัวเชื่อมต่อ API, PromQL และฟังก์ชันจัดการ Site / Subnet
+├── tests/                     # ไฟล์ทดสอบการทำงานของระบบ
+└── docker-compose.yml         # ไฟล์รันระบบทั้งหมดผ่าน Docker
 ```
 
 ---
 
-## 🧪 การตรวจสอบและรันชุดทดสอบ (Verification & Testing)
-
-สามารถตรวจสอบความสมบูรณ์ของโค้ดและการทำงานของระบบด้วยคำสั่งต่อไปนี้:
+## คำสั่งตรวจสอบและรันเทสต์
 
 ```bash
-# คอมไพล์และตรวจสอบ Production Build ของ Frontend
+# ทดสอบ Build หน้าเว็บสำหรับใช้งานจริง
 npm run build
 
-# รันชุดทดสอบระบบจัดการหลายโรงงาน (Multi-Site & All Switches)
+# ทดสอบระบบจัดการ Site งาน และการแยกหมวดหมู่โรงงาน
 node tests/test_multi_site.cjs
 
-# รันชุดทดสอบระบบสืบทอดค่า Default SNMP Community และ Auth Profiles
+# ทดสอบการตั้งค่าและสืบทอดค่า Default SNMP Community
 node tests/test_default_community.cjs
 
-# รันชุดทดสอบการสร้างไฟล์ Prometheus Targets
+# ทดสอบการสร้างไฟล์ Target ของ Prometheus
 node tests/test_target_generator.cjs
 
-# รันชุดทดสอบวงจรชีวิตระบบแจ้งเตือน (Alert Lifecycle)
+# ทดสอบระบบแจ้งเตือนและการบันทึกประวัติ Alert
 node tests/test_alert_lifecycle.cjs
 
-# รันชุดทดสอบความปลอดภัย RBAC และ PromQL Rate Limiter
+# ทดสอบระบบสิทธิ์และการจำกัดอัตราการคิวรี PromQL
 node tests/test_phase5_query_security.cjs
 ```
 
 ---
 
-## 📚 คู่มือและเอกสารอ้างอิง (Documentation)
+## เอกสารเพิ่มเติม
 
-เอกสารคู่มือเชิงลึกแบ่งตามบทบาทหน้าที่ของผู้ใช้งาน:
-
-| เอกสารคู่มือ | รายละเอียดเนื้อหา | กลุ่มเป้าหมาย |
-| :--- | :--- | :--- |
-| 🇹🇭 [**คู่มือภาษาไทยฉบับสมบูรณ์ (README.th.md)**](README.th.md) | คู่มือการติดตั้ง การตั้งค่า การใช้งานจริง และแนวทางแก้ไขปัญหาฉบับภาษาไทย | ผู้ดูแลระบบและวิศวกรเครือข่าย |
-| 🚀 [**Installation & Deployment Guide**](INSTALLATION.md) | ขั้นตอนการติดตั้งแบบ Docker Compose, Native Linux (systemd), Nginx และตารางคำนวณสเปกเครื่อง | System & Network Engineers |
-| 🛠️ [**Administrator & Troubleshooting Guide**](ADMIN_GUIDE.md) | คู่มือผู้ดูแลระบบ การตั้งค่า RBAC, การสำรอง/กู้คืนข้อมูล และวิธีแก้ปัญหาหน้างาน | NOC, DevOps & IT Operations |
-| 💻 [**Developer & Architecture Guide**](DEVELOPER_GUIDE.md) | สถาปัตยกรรมโค้ด โครงสร้างข้อมูล Data Pipeline และแนวทางการพัฒนาต่อยอด | นักพัฒนาและสถาปนิกซอฟต์แวร์ |
-| 📋 [**Changelog & Release Notes**](CHANGELOG.md) | ประวัติการอัปเดตเวอร์ชันและรายการปรับปรุงความสามารถของระบบ | ผู้เกี่ยวข้องทุกฝ่าย |
-| 🛡️ [**Security Policy**](SECURITY.md) | มาตรฐานความปลอดภัย การเข้ารหัส การจำกัดสิทธิ์ และแนวทางป้องกันช่องโหว่ | ทีมความปลอดภัยและผู้ตรวจสอบระบบ |
+- [คู่มือการติดตั้งและใช้งานฉบับเต็ม (ภาษาไทย)](README.th.md)
+- [คู่มือการติดตั้งและเตรียมเซิร์ฟเวอร์ (INSTALLATION.md)](INSTALLATION.md)
+- [คู่มือผู้ดูแลระบบและการแก้ปัญหา (ADMIN_GUIDE.md)](ADMIN_GUIDE.md)
+- [คู่มือโครงสร้างโค้ดสำหรับนักพัฒนา (DEVELOPER_GUIDE.md)](DEVELOPER_GUIDE.md)
+- [ประวัติการอัปเดตระบบ (CHANGELOG.md)](CHANGELOG.md)
+- [นโยบายความปลอดภัย (SECURITY.md)](SECURITY.md)
 
 ---
 
-## 📄 สัญญาอนุญาต (License)
+## License
 
-โปรเจกต์นี้อนุญาตให้ใช้งานภายใต้สัญญาอนุญาต **MIT License**
+MIT License

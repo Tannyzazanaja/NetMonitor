@@ -1,68 +1,54 @@
-# NetMonitor Enterprise: ระบบสังเกตการณ์และบริหารจัดการเครือข่ายองค์กร
+# คู่มือการติดตั้งและใช้งานระบบ NetMonitor
 
-<p align="center">
-  <a href="README.md"><b>English</b></a> | <a href="README.th.md"><b>ภาษาไทย</b></a>
-</p>
-
-<p align="center">
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.x%20%7C%2022.x-339933?logo=node.js&logoColor=white" alt="Node.js"></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.x-61DAFB?logo=react&logoColor=black" alt="React"></a>
-  <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-8.x-646CFF?logo=vite&logoColor=white" alt="Vite"></a>
-  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white" alt="Docker"></a>
-  <a href="https://prometheus.io/"><img src="https://img.shields.io/badge/Prometheus-2.45+-E6522C?logo=prometheus&logoColor=white" alt="Prometheus"></a>
-  <a href="https://nginx.org/"><img src="https://img.shields.io/badge/Nginx-1.25%20Alpine-009639?logo=nginx&logoColor=white" alt="Nginx"></a>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-</p>
+เอกสารฉบับนี้รวบรวมขั้นตอนการติดตั้ง การตั้งค่าเซิร์ฟเวอร์ การจัดการอุปกรณ์และ Site งาน รวมถึงวิธีแก้ไขปัญหาที่พบบ่อยในการดูแลระบบ NetMonitor
 
 ---
 
-## 📖 สารบัญ (Table of Contents)
-1. [ภาพรวมของระบบ (Overview)](#1-ภาพรวมของระบบ-overview)
-2. [จุดเด่นและฟังก์ชันหลัก (Key Highlights)](#2-จุดเด่นและฟังก์ชันหลัก-key-highlights)
-3. [ความต้องการของระบบและขนาดฮาร์ดแวร์ (Hardware Sizing)](#3-ความต้องการของระบบและขนาดฮาร์ดแวร์-hardware-sizing)
+## สารบัญ
+1. [ภาพรวมของระบบ](#1-ภาพรวมของระบบ)
+2. [ความสามารถหลักของระบบ](#2-ความสามารถหลักของระบบ)
+3. [สเปกเซิร์ฟเวอร์ที่แนะนำ](#3-สเปกเซิร์ฟเวอร์ที่แนะนำ)
 4. [วิธีการติดตั้งแบบ Docker Compose (แนะนำ)](#4-วิธีการติดตั้งแบบ-docker-compose-แนะนำ)
 5. [วิธีการติดตั้งแบบ Native Linux Systemd](#5-วิธีการติดตั้งแบบ-native-linux-systemd)
 6. [การตั้งค่า Nginx Reverse Proxy และ SSL/TLS](#6-การตั้งค่า-nginx-reverse-proxy-และ-ssltls)
-7. [การเข้าสู่ระบบและระบบสิทธิ์ (RBAC & Emergency Access)](#7-การเข้าสู่ระบบและระบบสิทธิ์-rbac--emergency-access)
-8. [การจัดการอุปกรณ์และโปรไฟล์ SNMP](#8-การจัดการอุปกรณ์และโปรไฟล์-snmp)
+7. [การเข้าสู่ระบบและระดับสิทธิ์ผู้ใช้งาน](#7-การเข้าสู่ระบบและระดับสิทธิ์ผู้ใช้งาน)
+8. [การจัดการอุปกรณ์, Site งาน และโปรไฟล์ SNMP](#8-การจัดการอุปกรณ์-site-งาน-และโปรไฟล์-snmp)
 9. [การสำรองและกู้คืนข้อมูล (Backup & Restore)](#9-การสำรองและกู้คืนข้อมูล-backup--restore)
-10. [คู่มือแก้ไขปัญหาเบื้องต้น (Troubleshooting)](#10-คู่มือแก้ไขปัญหาเบื้องต้น-troubleshooting)
-11. [การทดสอบและตรวจสอบความปลอดภัย (Verification & Tests)](#11-การทดสอบและตรวจสอบความปลอดภัย-verification--tests)
+10. [แนวทางแก้ไขปัญหาที่พบบ่อย (Troubleshooting)](#10-แนวทางแก้ไขปัญหาที่พบบ่อย-troubleshooting)
+11. [การรันชุดทดสอบระบบ](#11-การรันชุดทดสอบระบบ)
 
 ---
 
-## 1. ภาพรวมของระบบ (Overview)
+## 1. ภาพรวมของระบบ
 
-**NetMonitor Enterprise** คือแพลตฟอร์มสังเกตการณ์และตรวจวัดประสิทธิภาพโครงข่ายระบบเครือข่าย (Network Observability & Management Platform) ระดับองค์กร ออกแบบมาเพื่อลดความซับซ้อนของโปรแกรมจัดการเครือข่ายแบบเดิม โดยรวมการมอนิเตอร์สถานะอุปกรณ์แบบ Real-Time, การวิเคราะห์ข้อมูลสถิติทราฟฟิกย้อนหลัง, แผนที่ Topology โครงข่ายแบบ Interactive, และการแจ้งเตือนอัจฉริยะ เข้าไว้ใน Web Dashboard เดียวที่รองรับทั้งหน้าจอ **Mobile, Tablet และ Desktop**
+**NetMonitor** เป็นเว็บแอปพลิเคชันสำหรับมอนิเตอร์อุปกรณ์เครือข่ายภายในองค์กร โดยรวบรวมการเช็กสถานะออนไลน์ (Ping), กราฟทราฟฟิกย้อนหลัง, ค่าสถานะฮาร์ดแวร์ของสวิตช์และเซิร์ฟเวอร์, ผังการเชื่อมต่อเครือข่าย (Topology Map) และระบบแจ้งเตือน ไว้ในหน้าเว็บเดียว
 
-ระบบทำงานบนสถาปัตยกรรมแบบ **Single-Instance Enterprise Model** โดยใช้ฐานข้อมูล **Atomic JSON Database (`data/db.json`)** ที่เบา รวดเร็ว และมีระบบสำรองข้อมูลอัตโนมัติก่อนเขียนไฟล์ทุกครั้ง (`.bak`) ทำให้ไม่ต้องติดตั้งและดูแลฐานข้อมูลภายนอกขนาดใหญ่อย่าง PostgreSQL หรือ MySQL
-
----
-
-## 2. จุดเด่นและฟังก์ชันหลัก (Key Highlights)
-
-- **Zero-Polling Real-Time Push**: ใช้เทคโนโลยี **Server-Sent Events (SSE)** ส่งข้อมูลสถานะอุปกรณ์, ความเร็วทราฟฟิก และ Alert ขึ้นหน้าจอเว็บทันทีโดยที่เบราว์เซอร์ไม่ต้องกดรีเฟรช
-- **ความปลอดภัยระดับสูง (Enterprise Security Boundary)**:
-  - รหัสผ่านฉุกเฉินและบัญชีผู้ดูแลผ่านการเข้ารหัสด้วย **PBKDF2 (SHA-512, 100,000 รอบ) พร้อม Salt เฉพาะรายบัญชี**
-  - การเปรียบเทียบรหัสผ่านแบบคงที่คงเวลา (`timingSafeEqual`) ป้องกันการโจมตีแบบ Timing Attack
-  - ระบบสิทธิ์ **3-Tier RBAC**: `Admin` (จัดการทั้งหมด), `Editor` (รับทราบ Alert/สแกนเครือข่าย), `Viewer` (ดูข้อมูลอย่างเดียว)
-  - ป้องกันการ Brute-force Login และจำกัดอัตราการดึงข้อมูลลึก PromQL (Query Rate Limiter สูงสุด 60 ครั้ง/นาที)
-  - ไม่เปิดเผยรหัสผ่านและ Community String ใน API Response (Sanitized Payload)
-- **ความแม่นยำของทราฟฟิก (Traffic Semantics)**:
-  - แยกความแตกต่างอย่างชัดเจนระหว่าง **`0.00 Mbps`** (อุปกรณ์ออนไลน์ ลิงก์ทำงานปกติแต่ไม่มีแพ็กเก็ตวิ่ง) กับคำว่า **`No Data`** (อุปกรณ์ออฟไลน์ หรือดึงข้อมูลไม่ได้)
-  - รองรับเคาน์เตอร์ 64-bit High Capacity (`ifHCInOctets`, `ifHCOutOctets`) สำหรับทราฟฟิกระดับ Gigabit+
-- **รองรับอุปกรณ์หลากหลายยี่ห้อ (Multi-Vendor SNMP)**:
-  - มีโปรไฟล์ MIB สำหรับ Cisco (`cisco_switch`, `cisco_sb`), HPE/Aruba (`aruba_switch`), Huawei (`huawei_switch`), MikroTik (`mikrotik_router`), Synology NAS (`synology`), APC UPS (`apcups`), เซิร์ฟเวอร์ Linux/Windows (`host_resources`) และอุปกรณ์ Generic MIB-II (`if_mib`)
-- **การบริหารจัดการหลายโรงงาน / หลายสาขา (Multi-Site & All Switches Overview)**:
-  - แบ่งหมวดหมู่อุปกรณ์ตาม **Site งาน / โรงงาน** จับคู่ Site อัตโนมัติจากวง IP Subnet / CIDR และมีแท็บ **รวม Switch ทุกโรงงาน (All Switches Overview)** สำหรับตรวจสอบสุขภาพ Switch ทุกตัวในหน้าเดียว
-- **แผนที่โครงข่ายอัจฉริยะ (Enterprise Topology Discovery)**:
-  - ค้นหาเส้นทางเชื่อมต่ออัตโนมัติผ่าน LLDP, CDP, Bridge FDB และ STP พร้อมมุมมอง Hierarchical, Force-Directed, Radar, Free Drag และ 4-Tier Grid
-- **ระบบกู้คืนข้อมูลมาตรฐานความปลอดภัย**:
-  - ส่งออกและนำเข้าไฟล์ Backup ด้วยการตรวจสอบรหัส **SHA-256 Checksum** ป้องกันไฟล์เสียหายหรือถูกแก้ไข
+ตัวระบบเก็บข้อมูลการตั้งค่าและรายชื่ออุปกรณ์ไว้ในไฟล์ `data/db.json` (มีการสำรองไฟล์ `.bak` อัตโนมัติทุกครั้งก่อนบันทึก) จึงไม่ต้องติดตั้งฐานข้อมูลแยกอย่าง PostgreSQL หรือ MySQL ส่วนข้อมูลสถิติย้อนหลังจะถูกจัดเก็บไว้ใน Prometheus
 
 ---
 
-## 3. ความต้องการของระบบและขนาดฮาร์ดแวร์ (Hardware Sizing)
+## 2. ความสามารถหลักของระบบ
+
+- **อัปเดตสถานะแบบเรียลไทม์ผ่าน SSE**: ส่งข้อมูลสถานะออนไลน์, ความเร็วทราฟฟิก และรายการแจ้งเตือนขึ้นหน้าเว็บทันทีโดยไม่ต้องรีเฟรชหน้าจอ
+- **ความปลอดภัยและระบบสิทธิ์ผู้ใช้งาน**:
+  - เข้ารหัสรหัสผ่านผู้ดูแลระบบด้วย PBKDF2 (SHA-512, 100,000 รอบ)
+  - แบ่งสิทธิ์การใช้งานเป็น 3 ระดับ: `Admin` (ตั้งค่าระบบและจัดการทุกส่วน), `Editor` (เพิ่ม/แก้ไขอุปกรณ์, จัดการ Site, รับทราบแจ้งเตือน), `Viewer` (ดูข้อมูลอย่างเดียว)
+  - ซ่อนค่า SNMP Community String และ Token แจ้งเตือนไว้เฉพาะฝั่ง Backend ไม่ส่งออกไปยังหน้าเว็บ
+- **การแสดงผลค่าทราฟฟิก**:
+  - แยกสถานะระหว่าง `0.00 Mbps` (พอร์ตออนไลน์ปกติแต่ไม่มีทราฟฟิกวิ่ง) กับ `No Data` (อุปกรณ์ดับหรือดึงข้อมูล SNMP ไม่ได้)
+  - ใช้เคาน์เตอร์ 64-bit (`ifHCInOctets`, `ifHCOutOctets`) รองรับพอร์ตความเร็วระดับ Gigabit ขึ้นไป
+- **รองรับอุปกรณ์หลายยี่ห้อ**:
+  - มีโปรไฟล์ SNMP สำหรับ Cisco (`cisco_switch`, `cisco_sb`), HPE/Aruba (`aruba_switch`), Huawei (`huawei_switch`), MikroTik (`mikrotik_router`), Synology NAS (`synology`), APC UPS (`apcups`), เซิร์ฟเวอร์ Linux/Windows (`host_resources`) และอุปกรณ์มาตรฐานทั่วไป (`if_mib`)
+- **แยกหมวดหมู่ตามโรงงาน / Site งาน และหน้ารวม Switch**:
+  - จัดกลุ่มอุปกรณ์ตามโรงงานหรือพื้นที่ทำงาน จับคู่โรงงานอัตโนมัติตามวง IP Subnet / CIDR และดูภาพรวมสถานะ Switch ทุกโรงงานได้จากแท็บ **รวม Switch ทุกโรงงาน** ในหน้า Device Manager
+- **ผังการเชื่อมต่อเครือข่าย (Topology Map)**:
+  - ค้นหาความเชื่อมโยงระหว่างพอร์ตของสวิตช์อัตโนมัติผ่าน LLDP, CDP, Bridge FDB และ STP พร้อมลากจัดวางตำแหน่งเองได้
+- **สำรองและกู้คืนข้อมูล**:
+  - ส่งออกและนำเข้าไฟล์ Backup พร้อมตรวจสอบความถูกต้องของไฟล์ด้วย SHA-256 Checksum
+
+---
+
+## 3. สเปกเซิร์ฟเวอร์ที่แนะนำ
 
 | ขนาดระบบ | จำนวนอุปกรณ์ | CPU Cores | RAM | พื้นที่จัดเก็บ (SSD) | สภาพแวดล้อมที่เหมาะสม |
 |---|---|---|---|---|---|
@@ -225,22 +211,22 @@ sudo systemctl restart nginx
 
 ---
 
-## 7. การเข้าสู่ระบบและระบบสิทธิ์ (RBAC & Emergency Access)
+## 7. การเข้าสู่ระบบและระดับสิทธิ์ผู้ใช้งาน
 
-NetMonitor มีระบบแบ่งสิทธิ์ผู้ใช้แบบ 3 ระดับอย่างเข้มงวด:
+NetMonitor แบ่งสิทธิ์ผู้ใช้เป็น 3 ระดับ:
 
 | ความสามารถ / ฟังก์ชัน | Admin | Editor / Operator | Viewer |
 |---|:---:|:---:|:---:|
-| ดูแดชบอร์ด สถานะอุปกรณ์ และทราฟฟิกสด | ✅ | ✅ | ✅ |
-| ดูแผนที่ Topology โครงข่าย | ✅ | ✅ | ✅ |
-| ดูข้อมูลสถิติย้อนหลัง (Analytics) | ✅ | ✅ | ✅ |
-| รับทราบการแจ้งเตือน (Acknowledge Alert) | ✅ | ✅ | ❌ |
-| สแกนค้นหาอุปกรณ์ในวง Subnet | ✅ | ✅ | ❌ |
-| เพิ่ม/แก้ไขข้อมูลอุปกรณ์ และรหัสผ่าน SNMP | ✅ | ❌ | ❌ |
-| ล้างประวัติการแจ้งเตือน (Clear Alert History) | ✅ | ❌ | ❌ |
-| รันคำสั่ง PromQL Direct Proxy | ✅ | ❌ | ❌ |
-| สำรองและกู้คืนฐานข้อมูล (Backup & Restore) | ✅ | ❌ | ❌ |
-| แก้ไขการตั้งค่าระบบ (Settings & Secret Keys) | ✅ | ❌ | ❌ |
+| ดูแดชบอร์ด สถานะอุปกรณ์ และทราฟฟิกสด | ได้ | ได้ | ได้ |
+| ดูแผนที่ Topology โครงข่าย | ได้ | ได้ | ได้ |
+| ดูข้อมูลสถิติย้อนหลัง (Analytics) | ได้ | ได้ | ได้ |
+| รับทราบการแจ้งเตือน (Acknowledge Alert) | ได้ | ได้ | ไม่ได้ |
+| สแกนค้นหาอุปกรณ์ในวง Subnet | ได้ | ได้ | ไม่ได้ |
+| เพิ่ม/แก้ไขข้อมูลอุปกรณ์ และจัดการ Site งาน | ได้ | ได้ | ไม่ได้ |
+| ล้างประวัติการแจ้งเตือน (Clear Alert History) | ได้ | ไม่ได้ | ไม่ได้ |
+| รันคำสั่ง PromQL Direct Proxy | ได้ | ไม่ได้ | ไม่ได้ |
+| สำรองและกู้คืนฐานข้อมูล (Backup & Restore) | ได้ | ไม่ได้ | ไม่ได้ |
+| แก้ไขการตั้งค่าระบบ (Settings & Secret Keys) | ได้ | ไม่ได้ | ไม่ได้ |
 
 **บัญชีผู้ดูแลฉุกเฉิน (Break-Glass Admin)**:
 - กำหนดค่าผ่าน `EMERGENCY_USERNAME` และ `EMERGENCY_PASSWORD` ใน `.env`
@@ -303,7 +289,7 @@ curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" \
 
 ---
 
-## 10. คู่มือแก้ไขปัญหาเบื้องต้น (Troubleshooting)
+## 10. แนวทางแก้ไขปัญหาที่พบบ่อย (Troubleshooting)
 
 ### ปัญหาที่ 1: สถานะ Target ขึ้น `HTTP status 500 Internal Server Error`
 - **อาการ**: หน้าจอ Prometheus (:9090/targets) แสดงสถานะ DOWN พร้อมข้อความ HTTP 500
@@ -343,18 +329,18 @@ curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" \
 
 ---
 
-## 11. การทดสอบและตรวจสอบความปลอดภัย (Verification & Tests)
+## 11. การรันชุดทดสอบระบบ
 
-ระบบมาพร้อมกับชุดสคริปต์ตรวจสอบความถูกต้องและความปลอดภัยแบบอัตโนมัติ:
+สามารถรันสคริปต์ตรวจสอบการทำงานของระบบได้ดังนี้:
 
 ```bash
-# 1. รันชุดทดสอบระบบอัตโนมัติทั้งหมด (13 Test Suites)
+# 1. รันชุดทดสอบระบบทั้งหมด
 npm test
 
-# 2. ตรวจสอบไวยากรณ์และความปลอดภัยของโค้ด (Linting)
+# 2. ตรวจสอบโค้ดด้วย Linter
 npm run lint
 
-# 3. ตรวจสอบว่าไม่มีรหัสผ่านหรือ Secret ใดๆ หลุดในซอร์สโค้ด
+# 3. ตรวจสอบว่าไม่มีรหัสผ่านหรือ Secret หลุดในซอร์สโค้ด
 node scripts/security-scan.js
 
 # 4. ตรวจสอบความถูกต้องของโปรไฟล์ SNMP Exporter
@@ -363,15 +349,15 @@ node scripts/validate-snmp-config.js
 # 5. ตรวจสอบความถูกต้องของไฟล์ Target Prometheus
 node scripts/validate-prometheus-targets.js
 
-# 6. ทดสอบการจำลองติดตั้งระบบแบบ Clean Install จากศูนย์
+# 6. ทดสอบการจำลองติดตั้งระบบใหม่
 node scripts/verify-clean-install.js
 ```
 
 ---
 
-## 📄 เอกสารอ้างอิงเพิ่มเติม (Technical References)
-- [**INSTALLATION.md**](INSTALLATION.md) — คู่มือการติดตั้งและคำแนะนำฮาร์ดแวร์เชิงลึก
-- [**ADMIN_GUIDE.md**](ADMIN_GUIDE.md) — คู่มือการบริหารจัดการระบบและพารามิเตอร์แบบละเอียด
-- [**DEVELOPER_GUIDE.md**](DEVELOPER_GUIDE.md) — สถาปัตยกรรมระบบ Data Pipeline และแนวทางสำหรับนักพัฒนา
-- [**CHANGELOG.md**](CHANGELOG.md) — ประวัติการปรับปรุงระบบและบันทึกการปล่อยเวอร์ชัน
-- [**SECURITY.md**](SECURITY.md) — นโยบายความปลอดภัยของระบบ
+## เอกสารอ้างอิงเพิ่มเติม
+- [INSTALLATION.md](INSTALLATION.md) - คู่มือการติดตั้งและเตรียมเซิร์ฟเวอร์
+- [ADMIN_GUIDE.md](ADMIN_GUIDE.md) - คู่มือผู้ดูแลระบบและพารามิเตอร์การตั้งค่า
+- [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) - โครงสร้างระบบและแนวทางสำหรับนักพัฒนา
+- [CHANGELOG.md](CHANGELOG.md) - ประวัติการปรับปรุงระบบ
+- [SECURITY.md](SECURITY.md) - นโยบายความปลอดภัยของระบบ
