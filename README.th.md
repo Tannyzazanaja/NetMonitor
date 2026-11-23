@@ -1,10 +1,24 @@
-# คู่มือการติดตั้งและใช้งานระบบ NetMonitor
+# 🌐 คู่มือการติดตั้งและใช้งานระบบ NetMonitor
 
-เอกสารฉบับนี้รวบรวมขั้นตอนการติดตั้ง การตั้งค่าเซิร์ฟเวอร์ การจัดการอุปกรณ์และ Site งาน รวมถึงวิธีแก้ไขปัญหาที่พบบ่อยในการดูแลระบบ NetMonitor
+<p align="center">
+  <a href="README.md"><b>หน้าหลัก (Overview)</b></a> | <a href="README.th.md"><b>คู่มือฉบับเต็ม (ภาษาไทย)</b></a>
+</p>
+
+<p align="center">
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.x%20%7C%2022.x-339933?logo=node.js&logoColor=white" alt="Node.js"></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.x-61DAFB?logo=react&logoColor=black" alt="React"></a>
+  <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-8.x-646CFF?logo=vite&logoColor=white" alt="Vite"></a>
+  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white" alt="Docker"></a>
+  <a href="https://prometheus.io/"><img src="https://img.shields.io/badge/Prometheus-2.45+-E6522C?logo=prometheus&logoColor=white" alt="Prometheus"></a>
+  <a href="https://nginx.org/"><img src="https://img.shields.io/badge/Nginx-1.25%20Alpine-009639?logo=nginx&logoColor=white" alt="Nginx"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+</p>
+
+เอกสารฉบับนี้รวบรวมขั้นตอนการติดตั้ง การตั้งค่าเซิร์ฟเวอร์ การจัดการอุปกรณ์และ Site งาน รวมถึงวิธีแก้ไขปัญหาหน้างานที่พบบ่อยในการดูแลระบบ NetMonitor
 
 ---
 
-## สารบัญ
+## 📖 สารบัญ
 1. [ภาพรวมของระบบ](#1-ภาพรวมของระบบ)
 2. [ความสามารถหลักของระบบ](#2-ความสามารถหลักของระบบ)
 3. [สเปกเซิร์ฟเวอร์ที่แนะนำ](#3-สเปกเซิร์ฟเวอร์ที่แนะนำ)
@@ -217,16 +231,16 @@ NetMonitor แบ่งสิทธิ์ผู้ใช้เป็น 3 ระ
 
 | ความสามารถ / ฟังก์ชัน | Admin | Editor / Operator | Viewer |
 |---|:---:|:---:|:---:|
-| ดูแดชบอร์ด สถานะอุปกรณ์ และทราฟฟิกสด | ได้ | ได้ | ได้ |
-| ดูแผนที่ Topology โครงข่าย | ได้ | ได้ | ได้ |
-| ดูข้อมูลสถิติย้อนหลัง (Analytics) | ได้ | ได้ | ได้ |
-| รับทราบการแจ้งเตือน (Acknowledge Alert) | ได้ | ได้ | ไม่ได้ |
-| สแกนค้นหาอุปกรณ์ในวง Subnet | ได้ | ได้ | ไม่ได้ |
-| เพิ่ม/แก้ไขข้อมูลอุปกรณ์ และจัดการ Site งาน | ได้ | ได้ | ไม่ได้ |
-| ล้างประวัติการแจ้งเตือน (Clear Alert History) | ได้ | ไม่ได้ | ไม่ได้ |
-| รันคำสั่ง PromQL Direct Proxy | ได้ | ไม่ได้ | ไม่ได้ |
-| สำรองและกู้คืนฐานข้อมูล (Backup & Restore) | ได้ | ไม่ได้ | ไม่ได้ |
-| แก้ไขการตั้งค่าระบบ (Settings & Secret Keys) | ได้ | ไม่ได้ | ไม่ได้ |
+| ดูแดชบอร์ด สถานะอุปกรณ์ และทราฟฟิกสด | ✅ | ✅ | ✅ |
+| ดูแผนที่ Topology โครงข่าย | ✅ | ✅ | ✅ |
+| ดูข้อมูลสถิติย้อนหลัง (Analytics) | ✅ | ✅ | ✅ |
+| รับทราบการแจ้งเตือน (Acknowledge Alert) | ✅ | ✅ | ❌ |
+| สแกนค้นหาอุปกรณ์ในวง Subnet | ✅ | ✅ | ❌ |
+| เพิ่ม/แก้ไขข้อมูลอุปกรณ์ และจัดการ Site งาน | ✅ | ✅ | ❌ |
+| ล้างประวัติการแจ้งเตือน (Clear Alert History) | ✅ | ❌ | ❌ |
+| รันคำสั่ง PromQL Direct Proxy | ✅ | ❌ | ❌ |
+| สำรองและกู้คืนฐานข้อมูล (Backup & Restore) | ✅ | ❌ | ❌ |
+| แก้ไขการตั้งค่าระบบ (Settings & Secret Keys) | ✅ | ❌ | ❌ |
 
 **บัญชีผู้ดูแลฉุกเฉิน (Break-Glass Admin)**:
 - กำหนดค่าผ่าน `EMERGENCY_USERNAME` และ `EMERGENCY_PASSWORD` ใน `.env`
