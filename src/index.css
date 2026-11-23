@@ -109,9 +109,11 @@ body {
 .page-wrapper {
   padding: 24px 32px;
   flex: 1;
-  max-width: 1700px;
+  max-width: 100%;
+  min-width: 0;
   margin: 0 auto;
   width: 100%;
+  box-sizing: border-box;
 }
 
 /* Glassmorphic Panel / Card */
@@ -124,6 +126,9 @@ body {
   box-shadow: var(--shadow);
   padding: 20px 24px;
   position: relative;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 

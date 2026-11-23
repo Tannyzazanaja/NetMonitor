@@ -109,33 +109,41 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      if (matrixPanelRef.current?.requestFullscreen) {
-        matrixPanelRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(err => {
-          console.warn(`Error attempting to enable fullscreen: ${err.message}`);
+    if (!isFullscreen) {
+      setIsFullscreen(true);
+      if (!document.fullscreenElement && matrixPanelRef.current?.requestFullscreen) {
+        matrixPanelRef.current.requestFullscreen().catch((err) => {
+          console.warn(`Fullscreen API fallback to fixed overlay: ${err.message}`);
         });
       }
     } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen().then(() => setIsFullscreen(false));
+      setIsFullscreen(false);
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
       }
     }
   };
 
-  // Listen for native escape key fullscreen exit & F11 window fullscreen
+  // Listen for native Fullscreen API exit & Escape key for TV Mode overlay
+  // Note: Do NOT hijack browser F11 (window resize), because in F11 the Sidebar and Navbar remain visible
+  // and setting width: 100vw on an in-flow panel causes it to overflow off the right edge of the monitor.
   useEffect(() => {
     const handleFullscreenChange = () => {
       const isDocFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      const isWindowFs = (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) || (window.innerHeight === screen.height && window.innerWidth === screen.width);
-      setIsFullscreen(isDocFs || isWindowFs);
+      setIsFullscreen(isDocFs);
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
     };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-    window.addEventListener('resize', handleFullscreenChange);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
-      window.removeEventListener('resize', handleFullscreenChange);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
@@ -836,6 +844,10 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         className="panel" 
         ref={matrixPanelRef}
         style={{ 
+          position: isFullscreen ? 'fixed' : undefined,
+          inset: isFullscreen ? 0 : undefined,
+          zIndex: isFullscreen ? 1200 : undefined,
+          margin: isFullscreen ? 0 : undefined,
           padding: isFullscreen ? '22px 28px' : '18px 22px',
           background: isFullscreen ? '#070b18' : undefined,
           border: isFullscreen ? 'none' : undefined,
@@ -845,7 +857,8 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
           flexDirection: isFullscreen ? 'column' : undefined,
           height: isFullscreen ? '100vh' : undefined,
           minHeight: isFullscreen ? '100vh' : undefined,
-          width: isFullscreen ? '100vw' : undefined,
+          width: isFullscreen ? '100vw' : '100%',
+          maxWidth: isFullscreen ? '100vw' : '100%',
           boxSizing: 'border-box',
           overflow: isFullscreen ? 'hidden' : undefined,
         }}
