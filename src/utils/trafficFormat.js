@@ -82,9 +82,133 @@ export function formatTrafficBytesPerSec(bytesPerSec) {
 // Backward-compatible alias
 export const formatTrafficSpeed = formatTrafficMbps;
 
+/**
+ * Format interface link speed from ifHighSpeed (Mbps) into standard Mbps / Gbps.
+ * Preserves fractional speeds like 2.5 Gbps without rounding to 3 Gbps.
+ * @param {number|string|null|undefined} speedMbps
+ * @returns {string}
+ */
+export function formatLinkSpeedMbps(speedMbps) {
+  const val = Number(speedMbps);
+  if (speedMbps === null || speedMbps === undefined || isNaN(val) || val <= 0) return '';
+  if (val >= 1000) {
+    const gbps = val / 1000;
+    const formatted = Number.isInteger(gbps) ? String(gbps) : parseFloat(gbps.toFixed(1)).toString();
+    return `${formatted} Gbps`;
+  }
+  return `${Math.round(val)} Mbps`;
+}
+
+/**
+ * Format ICMP latency in standard milliseconds ("12 ms", "< 1 ms").
+ * @param {number|string|null|undefined} ms
+ * @param {{ fallback?: string, decimals?: number }} [opts]
+ * @returns {string}
+ */
+export function formatLatencyMs(ms, { fallback = '—', decimals = 0 } = {}) {
+  if (ms === null || ms === undefined || ms === '' || isNaN(Number(ms))) return fallback;
+  const val = Number(ms);
+  if (val < 0) return fallback;
+  if (val > 0 && val < 1 && decimals === 0) return '< 1 ms';
+  const num = decimals > 0 ? Number(val.toFixed(decimals)) : Math.round(val);
+  return `${num} ms`;
+}
+
+/**
+ * Format chassis temperature in standard degrees Celsius ("42°C", "42.5°C").
+ * @param {number|string|null|undefined} tempC
+ * @param {{ fallback?: string }} [opts]
+ * @returns {string}
+ */
+export function formatTemperatureC(tempC, { fallback = '—' } = {}) {
+  if (tempC === null || tempC === undefined || tempC === '' || isNaN(Number(tempC))) return fallback;
+  const val = Math.round(Number(tempC) * 10) / 10;
+  return `${val}°C`;
+}
+
+/**
+ * Format electrical power (PoE) in standard Watts ("125 W", "14.2 W").
+ * @param {number|string|null|undefined} watts
+ * @param {{ fallback?: string }} [opts]
+ * @returns {string}
+ */
+export function formatPowerWatts(watts, { fallback = '—' } = {}) {
+  if (watts === null || watts === undefined || watts === '' || isNaN(Number(watts))) return fallback;
+  const val = Math.round(Number(watts) * 10) / 10;
+  return `${val} W`;
+}
+
+/**
+ * Format percentage values cleanly ("47%", "47.5%").
+ * @param {number|string|null|undefined} pct
+ * @param {{ decimals?: number, fallback?: string }} [opts]
+ * @returns {string}
+ */
+export function formatPercent(pct, { decimals = 1, fallback = '—' } = {}) {
+  if (pct === null || pct === undefined || pct === '' || isNaN(Number(pct))) return fallback;
+  const clamped = Math.min(Math.max(Number(pct), 0), 100);
+  const formatted = decimals > 0 ? clamped.toFixed(decimals) : String(Math.round(clamped));
+  return `${formatted}%`;
+}
+
+/**
+ * Format packet/error counts with thousand separators.
+ * @param {number|string|null|undefined} count
+ * @param {{ includeUnit?: boolean, fallback?: string }} [opts]
+ * @returns {string}
+ */
+export function formatPackets(count, { includeUnit = false, fallback = '—' } = {}) {
+  if (count === null || count === undefined || count === '' || isNaN(Number(count))) return fallback;
+  const formatted = Math.round(Number(count)).toLocaleString('en-US');
+  return includeUnit ? `${formatted} pkts` : formatted;
+}
+
+/**
+ * Format a numeric value paired with a canonical Analytics unit ('%', 'Mbps', 'ms', '°C', 'W').
+ * @param {number|string|null|undefined} value
+ * @param {string} unit
+ * @param {{ decimals?: number, fallback?: string }} [opts]
+ * @returns {{ val: string, unit: string, formatted: string }}
+ */
+export function formatMetricWithUnit(value, unit = '', { decimals = 2, fallback = '—' } = {}) {
+  if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
+    return { val: fallback, unit: '', formatted: fallback };
+  }
+  const num = Number(value);
+  if (unit === 'Mbps') {
+    const res = formatTrafficMbps(num);
+    return { val: res.val, unit: res.unit, formatted: res.formatted };
+  }
+  if (unit === '%') {
+    const v = decimals > 0 ? num.toFixed(decimals) : String(Math.round(num));
+    return { val: v, unit: '%', formatted: `${v}%` };
+  }
+  if (unit === 'ms') {
+    const v = decimals > 0 ? num.toFixed(decimals) : String(Math.round(num));
+    return { val: v, unit: 'ms', formatted: `${v} ms` };
+  }
+  if (unit === '°C') {
+    const v = String(Math.round(num * 10) / 10);
+    return { val: v, unit: '°C', formatted: `${v}°C` };
+  }
+  if (unit === 'W') {
+    const v = String(Math.round(num * 10) / 10);
+    return { val: v, unit: 'W', formatted: `${v} W` };
+  }
+  const v = decimals > 0 ? num.toFixed(decimals) : String(Math.round(num));
+  return { val: v, unit, formatted: unit ? `${v} ${unit}` : v };
+}
+
 export default {
   formatTrafficMbps,
   formatTrafficRate,
   formatTrafficBytesPerSec,
-  formatTrafficSpeed
+  formatTrafficSpeed,
+  formatLinkSpeedMbps,
+  formatLatencyMs,
+  formatTemperatureC,
+  formatPowerWatts,
+  formatPercent,
+  formatPackets,
+  formatMetricWithUnit,
 };

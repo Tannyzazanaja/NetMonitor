@@ -22,6 +22,7 @@ import { useDevices } from '../../context/DeviceContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { copyToClipboard } from '../../utils/clipboard';
+import { formatLatencyMs, formatTemperatureC } from '../../utils/trafficFormat';
 import { PerformanceModal } from '../services/PerformanceModal';
 import { SiteBadge } from './SiteBadge';
 import {
@@ -253,7 +254,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
       'Status',
       'CPU (%)',
       'Memory (%)',
-      'Temp (C)',
+      'Temp (°C)',
       'Latency (ms)',
       'Uptime',
       'Serial',
@@ -393,7 +394,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
                 <td style={{ padding: '11px 12px', fontSize: 11, fontFamily: 'var(--font-mono)' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ color: (sw.temp || 0) >= 65 ? 'var(--red)' : (sw.temp || 0) >= 55 ? 'var(--amber)' : 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <Thermometer size={11} /> {sw.temp != null && !isOffline ? `${Math.round(sw.temp)}°C` : '—'}
+                      <Thermometer size={11} /> {sw.temp != null && !isOffline ? formatTemperatureC(sw.temp) : '—'}
                     </span>
                     {sw.poe && !isOffline && (
                       <span style={{ color: (poeUsedPct || 0) >= 85 ? 'var(--amber)' : 'var(--cyan)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -412,7 +413,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
 
                 <td style={{ padding: '11px 12px', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
                   <span style={{ color: isOffline ? 'var(--red)' : sw.latency > 100 ? 'var(--amber)' : 'var(--green)' }}>
-                    {isOffline ? 'Timeout' : `${sw.latency} ms`}
+                    {isOffline ? 'Timeout' : formatLatencyMs(sw.latency)}
                   </span>
                 </td>
 
@@ -494,7 +495,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
                 </span>
               </div>
               <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: isOffline ? '#f87171' : 'var(--green)' }}>
-                {isOffline ? 'DOWN' : `${sw.latency}ms`}
+                {isOffline ? 'DOWN' : formatLatencyMs(sw.latency)}
               </span>
             </div>
 
@@ -508,7 +509,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
                 <Cpu size={11} /> {isOffline || sw.cpu == null ? '—' : `${Math.round(sw.cpu)}%`}
               </span>
               <span>{sw.vendor || 'Switch'}</span>
-              <span>{sw.temp != null && !isOffline ? `${Math.round(sw.temp)}°C` : '—'}</span>
+              <span>{sw.temp != null && !isOffline ? formatTemperatureC(sw.temp) : '—'}</span>
             </div>
           </div>
         );

@@ -178,7 +178,7 @@ export function TrafficView() {
       labels: topDevices.map(d => d.name),
       datasets: [
         {
-          label: `Avg Total Traffic (${timeRange}) Mbps`,
+          label: `Avg Total Traffic (${timeRange})`,
           data: topDevices.map(d => d.totalMbps),
           backgroundColor: 'rgba(0, 212, 255, 0.65)',
           borderRadius: 6,
@@ -192,7 +192,7 @@ export function TrafficView() {
       labels: systemTrafficIn.map(d => d.x),
       datasets: [
         {
-          label: 'WAN Gateway IN (Download) Mbps',
+          label: 'WAN Gateway IN (Download)',
           data: systemTrafficIn,
           borderColor: '#00d4ff',
           backgroundColor: 'rgba(0, 212, 255, 0.12)',
@@ -203,7 +203,7 @@ export function TrafficView() {
           borderWidth: 2
         },
         {
-          label: 'WAN Gateway OUT (Upload) Mbps',
+          label: 'WAN Gateway OUT (Upload)',
           data: systemTrafficOut,
           borderColor: '#a855f7',
           backgroundColor: 'rgba(168, 85, 247, 0.12)',
@@ -229,16 +229,20 @@ export function TrafficView() {
         borderColor: 'rgba(0, 212, 255, 0.3)',
         borderWidth: 1,
         callbacks: {
-          label: (item) => {
-            const fmt = formatTrafficSpeed(item.raw);
-            return ` ${fmt.val} ${fmt.unit}`;
-          }
+          label: (item) => ` ${formatTrafficSpeed(item.raw).formatted}`
         }
       }
     },
     scales: {
       x: { grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { color: '#64748b', font: { size: 10 } } },
-      y: { grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { color: '#64748b', font: { size: 10 } } },
+      y: {
+        grid: { color: 'rgba(148, 163, 184, 0.08)' },
+        ticks: {
+          color: '#64748b',
+          font: { size: 10 },
+          callback: (val) => formatTrafficMbps(val).formatted,
+        },
+      },
     },
   };
 
@@ -256,7 +260,7 @@ export function TrafficView() {
         borderWidth: 1,
         callbacks: {
           title: (items) => items.length ? new Date(items[0].raw.x).toLocaleString('th-TH') : '',
-          label: (item) => ` ${item.dataset.label}: ${item.raw.y.toFixed(2)} Mbps`
+          label: (item) => ` ${item.dataset.label}: ${formatTrafficMbps(item.raw.y).formatted}`
         }
       }
     },
@@ -273,7 +277,13 @@ export function TrafficView() {
           }
         },
       },
-      y: { grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { color: '#64748b' } },
+      y: {
+        grid: { color: 'rgba(148, 163, 184, 0.08)' },
+        ticks: {
+          color: '#64748b',
+          callback: (val) => formatTrafficMbps(val).formatted,
+        },
+      },
     },
   };
 

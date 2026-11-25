@@ -3,6 +3,7 @@ import { Modal } from '../common/Modal';
 import { Line } from 'react-chartjs-2';
 import { Loader2, Activity, Database, AlertCircle, Network, Cpu, Zap } from 'lucide-react';
 import { PrometheusClient } from '../../services/prometheusService';
+import { formatPowerWatts } from '../../utils/trafficFormat';
 import { InterfacesPanel } from './InterfacesPanel';
 import {
   Chart as ChartJS,
@@ -399,7 +400,7 @@ export function PerformanceModal({ isOpen, onClose, device, defaultTab = 'system
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 600 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Zap size={15} color="var(--green)" />
-                      <span>PoE Power Telemetry (Total Budget: {budgetW}W)</span>
+                      <span>PoE Power Telemetry (Total Budget: {formatPowerWatts(budgetW)})</span>
                     </div>
                     {device.poe.activePorts > 0 && (
                       <span style={{ fontSize: 12, color: 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>
@@ -411,13 +412,13 @@ export function PerformanceModal({ isOpen, onClose, device, defaultTab = 'system
                     <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>PoE Allocated Power</div>
                       <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--amber)', fontFamily: 'var(--font-mono)', marginTop: 4 }}>
-                        {allocW}W <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>({allocPct}% of {budgetW}W)</span>
+                        {formatPowerWatts(allocW)} <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>({allocPct}% of {formatPowerWatts(budgetW)})</span>
                       </div>
                     </div>
                     <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>PoE Actual Consumption</div>
                       <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--green)', fontFamily: 'var(--font-mono)', marginTop: 4 }}>
-                        {actualW}W <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>({actualPct}% of {budgetW}W)</span>
+                        {formatPowerWatts(actualW)} <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>({actualPct}% of {formatPowerWatts(budgetW)})</span>
                       </div>
                     </div>
                   </div>

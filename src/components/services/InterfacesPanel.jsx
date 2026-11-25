@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Line } from 'react-chartjs-2';
 import { Loader2, Activity, Network, Cable, Filter, CheckCircle2, AlertCircle, ArrowDownLeft, ArrowUpRight, AlertTriangle } from 'lucide-react';
 import { PrometheusClient } from '../../services/prometheusService';
-import { formatTrafficRate } from '../../utils/trafficFormat';
+import { formatTrafficRate, formatLinkSpeedMbps, formatPackets } from '../../utils/trafficFormat';
 
 const promClient = new PrometheusClient();
 
@@ -154,8 +154,7 @@ export function InterfacesPanel({ device, timeRange }) {
             const index = item.metric.ifIndex;
             const speedVal = parseFloat(item.value[1] || 0);
             if (speedVal > 0 && ifMap.has(index)) {
-              const speedStr = speedVal >= 1000 ? `${(speedVal / 1000).toFixed(0)} Gbps` : `${speedVal} Mbps`;
-              ifMap.get(index).speed = speedStr;
+              ifMap.get(index).speed = formatLinkSpeedMbps(speedVal);
             }
           });
         }
@@ -305,7 +304,7 @@ export function InterfacesPanel({ device, timeRange }) {
   }, [device, selectedIfIndex, timeRange]);
 
   const formatBps = (bits) => formatTrafficRate(bits || 0).formatted;
-  const formatPkts = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'));
+  const formatPkts = (n) => formatPackets(n);
 
   const chartOptions = useMemo(() => ({
     responsive: true,

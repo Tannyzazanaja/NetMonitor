@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { HeartPulse, Activity, Server, Clock, Zap, Thermometer, Wind, AlertTriangle, Search, X, Network, Filter } from 'lucide-react';
 import { useDevices } from '../../context/DeviceContext';
+import { formatLatencyMs, formatTemperatureC, formatPowerWatts } from '../../utils/trafficFormat';
 
 import { PerformanceModal } from './PerformanceModal';
 
@@ -320,7 +321,7 @@ export function ServicesView() {
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
                     <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>Ping Latency</span>
                     <strong style={{ fontFamily: 'var(--font-mono)', color: dev.latency > 100 ? 'var(--red)' : 'var(--green)' }}>
-                      {isOffline ? 'Timeout' : `${dev.latency} ms`}
+                      {isOffline ? 'Timeout' : formatLatencyMs(dev.latency)}
                     </strong>
                   </div>
                 </div>
@@ -371,7 +372,7 @@ export function ServicesView() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: 'rgba(15, 23, 42, 0.55)', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--green)', fontWeight: 700 }}>
-                          <Zap size={12} color="var(--green)" /> PoE Power (Budget: {budgetW}W)
+                          <Zap size={12} color="var(--green)" /> PoE Power (Budget: {formatPowerWatts(budgetW)})
                         </span>
                         {dev.poe.activePorts > 0 && (
                           <span style={{ fontSize: 10, color: 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>
@@ -383,13 +384,13 @@ export function ServicesView() {
                         <div style={{ background: 'rgba(6, 9, 19, 0.5)', padding: '6px 8px', borderRadius: 4, border: '1px solid rgba(245, 158, 11, 0.25)' }}>
                           <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>PoE Allocated Power</div>
                           <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: 'var(--amber)', marginTop: 2 }}>
-                            {allocW}W <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({allocPct}%)</span>
+                            {formatPowerWatts(allocW)} <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({allocPct}%)</span>
                           </div>
                         </div>
                         <div style={{ background: 'rgba(6, 9, 19, 0.5)', padding: '6px 8px', borderRadius: 4, border: '1px solid rgba(16, 185, 129, 0.25)' }}>
                           <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>PoE Actual Consumption</div>
                           <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: 'var(--green)', marginTop: 2 }}>
-                            {actualW}W <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({actualPct}%)</span>
+                            {formatPowerWatts(actualW)} <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({actualPct}%)</span>
                           </div>
                         </div>
                       </div>
@@ -402,7 +403,7 @@ export function ServicesView() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
                 {dev.temp != null && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '2px 8px', borderRadius: 4, background: 'rgba(15, 23, 42, 0.6)', border: '1px solid var(--border)', color: dev.temp > 60 ? 'var(--red)' : 'var(--text-secondary)' }}>
-                    <Thermometer size={11} color={dev.temp > 60 ? 'var(--red)' : 'var(--orange)'} /> {dev.temp}°C
+                    <Thermometer size={11} color={dev.temp > 60 ? 'var(--red)' : 'var(--orange)'} /> {formatTemperatureC(dev.temp)}
                   </span>
                 )}
                 {dev.psu?.label && (
@@ -416,8 +417,8 @@ export function ServicesView() {
                   </span>
                 )}
                 {dev.poe && (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '2px 8px', borderRadius: 4, background: 'rgba(15, 23, 42, 0.6)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }} title={`PoE Allocated: ${dev.poe.allocatedWatts ?? dev.poe.usedWatts}W | Actual: ${dev.poe.actualWatts ?? dev.poe.usedWatts}W / Budget: ${dev.poe.budgetWatts}W`}>
-                    <Zap size={11} color="var(--green)" /> Alloc: {dev.poe.allocatedWatts ?? dev.poe.usedWatts}W • Actual: {dev.poe.actualWatts ?? dev.poe.usedWatts}W
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '2px 8px', borderRadius: 4, background: 'rgba(15, 23, 42, 0.6)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }} title={`PoE Allocated: ${formatPowerWatts(dev.poe.allocatedWatts ?? dev.poe.usedWatts)} | Actual: ${formatPowerWatts(dev.poe.actualWatts ?? dev.poe.usedWatts)} / Budget: ${formatPowerWatts(dev.poe.budgetWatts)}`}>
+                    <Zap size={11} color="var(--green)" /> Alloc: {formatPowerWatts(dev.poe.allocatedWatts ?? dev.poe.usedWatts)} • Actual: {formatPowerWatts(dev.poe.actualWatts ?? dev.poe.usedWatts)}
                   </span>
                 )}
                 {dev.serial && (

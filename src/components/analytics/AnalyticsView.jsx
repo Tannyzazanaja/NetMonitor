@@ -42,6 +42,7 @@ import {
   calculateStatistics,
   fetchAnalyticsData
 } from '../../services/analyticsService';
+import { formatMetricWithUnit } from '../../utils/trafficFormat';
 
 ChartJS.register(
   CategoryScale,
@@ -282,7 +283,7 @@ export function AnalyticsView() {
           callbacks: {
             label: (ctx) => {
               const val = ctx.parsed.y;
-              return ` ${moduleDef.label}: ${val.toFixed(2)} ${moduleDef.unit}`;
+              return ` ${moduleDef.label}: ${formatMetricWithUnit(val, moduleDef.unit).formatted}`;
             }
           }
         }
@@ -311,7 +312,7 @@ export function AnalyticsView() {
           ticks: {
             color: 'var(--text-muted)',
             font: { size: 10, family: 'JetBrains Mono, monospace' },
-            callback: (val) => `${val} ${moduleDef.unit}`
+            callback: (val) => formatMetricWithUnit(val, moduleDef.unit, { decimals: moduleDef.unit === '%' ? 0 : 1 }).formatted
           }
         }
       }
@@ -817,7 +818,7 @@ export function AnalyticsView() {
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Current Value (ค่าล่าสุด)
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: moduleDef.unit === '%' ? 2 : 6, marginTop: 6 }}>
             <span
               style={{
                 fontFamily: 'var(--font-mono)',
@@ -826,9 +827,11 @@ export function AnalyticsView() {
                 color: moduleDef.color
               }}
             >
-              {loading ? '...' : stats.current}
+              {loading ? '...' : formatMetricWithUnit(stats.current, moduleDef.unit).val}
             </span>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>{moduleDef.unit}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
+              {loading ? '' : formatMetricWithUnit(stats.current, moduleDef.unit).unit}
+            </span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
             {selectedDeviceIp === 'all' ? 'ค่าเฉลี่ยทุกโฮสต์ขณะนี้' : `ณ จุดเวลาล่าสุด (${selectedDeviceIp})`}
@@ -848,7 +851,7 @@ export function AnalyticsView() {
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Average (ค่าเฉลี่ยตลอดช่วงเวลา)
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: moduleDef.unit === '%' ? 2 : 6, marginTop: 6 }}>
             <span
               style={{
                 fontFamily: 'var(--font-mono)',
@@ -857,9 +860,11 @@ export function AnalyticsView() {
                 color: 'var(--text-primary)'
               }}
             >
-              {loading ? '...' : stats.avg}
+              {loading ? '...' : formatMetricWithUnit(stats.avg, moduleDef.unit).val}
             </span>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>{moduleDef.unit}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
+              {loading ? '' : formatMetricWithUnit(stats.avg, moduleDef.unit).unit}
+            </span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
             คำนวณจาก {stats.count || 0} จุดข้อมูล (Interval: {analyticsData?.timeParams?.step || '30s'})
@@ -879,7 +884,7 @@ export function AnalyticsView() {
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Maximum (ค่าสูงสุด / Peak Spike)
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: moduleDef.unit === '%' ? 2 : 6, marginTop: 6 }}>
             <span
               style={{
                 fontFamily: 'var(--font-mono)',
@@ -888,9 +893,11 @@ export function AnalyticsView() {
                 color: stats.max > 80 && activeModule === 'cpu' ? 'var(--red)' : 'var(--amber)'
               }}
             >
-              {loading ? '...' : stats.max}
+              {loading ? '...' : formatMetricWithUnit(stats.max, moduleDef.unit).val}
             </span>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>{moduleDef.unit}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
+              {loading ? '' : formatMetricWithUnit(stats.max, moduleDef.unit).unit}
+            </span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
             จุดพีคสูงสุดสำหรับ Capacity Planning
@@ -910,7 +917,7 @@ export function AnalyticsView() {
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Minimum (ค่าต่ำสุด)
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: moduleDef.unit === '%' ? 2 : 6, marginTop: 6 }}>
             <span
               style={{
                 fontFamily: 'var(--font-mono)',
@@ -919,9 +926,11 @@ export function AnalyticsView() {
                 color: 'var(--emerald)'
               }}
             >
-              {loading ? '...' : stats.min}
+              {loading ? '...' : formatMetricWithUnit(stats.min, moduleDef.unit).val}
             </span>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>{moduleDef.unit}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
+              {loading ? '' : formatMetricWithUnit(stats.min, moduleDef.unit).unit}
+            </span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
             ฐานต่ำสุดของทราฟฟิก / โหลดในระบบ
@@ -1101,13 +1110,13 @@ export function AnalyticsView() {
                       {row.vendor}
                     </td>
                     <td style={{ padding: '10px 14px', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
-                      {row.stats.current} {moduleDef.unit}
+                      {formatMetricWithUnit(row.stats.current, moduleDef.unit).formatted}
                     </td>
                     <td style={{ padding: '10px 14px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
-                      {row.stats.avg} {moduleDef.unit}
+                      {formatMetricWithUnit(row.stats.avg, moduleDef.unit).formatted}
                     </td>
                     <td style={{ padding: '10px 14px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: isHigh ? 'var(--red)' : isWarning ? 'var(--amber)' : 'var(--text-primary)' }}>
-                      {row.stats.max} {moduleDef.unit}
+                      {formatMetricWithUnit(row.stats.max, moduleDef.unit).formatted}
                     </td>
                     <td style={{ padding: '10px 14px' }}>
                       <span

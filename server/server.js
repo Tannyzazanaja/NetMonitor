@@ -1296,7 +1296,7 @@ async function pollAlerts() {
               deviceIp: ip,
               deviceName: d.name || ip,
               title: 'High PoE Power Utilization',
-              message: `PoE Allocated: ${perf.poe.allocatedWatts ?? 0}W (${allocPct}%) · Actual: ${perf.poe.actualWatts ?? perf.poe.usedWatts ?? 0}W (${actualPct}%) / Budget: ${perf.poe.budgetWatts}W (${isCrit ? `Critical ≥ ${poeCritThreshold}%` : `Warning ≥ ${poeThreshold}%`})`,
+              message: `PoE Allocated: ${perf.poe.allocatedWatts ?? 0} W (${allocPct}%) · Actual: ${perf.poe.actualWatts ?? perf.poe.usedWatts ?? 0} W (${actualPct}%) / Budget: ${perf.poe.budgetWatts} W (${isCrit ? `Critical ≥ ${poeCritThreshold}%` : `Warning ≥ ${poeThreshold}%`})`,
               startsAt,
               status: 'firing',
               acknowledged: acknowledgedAlertIds.has(id),

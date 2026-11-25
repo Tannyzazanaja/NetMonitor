@@ -57,7 +57,12 @@ import { useAlerts } from '../../context/AlertContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
-import { formatTrafficMbps } from '../../utils/trafficFormat';
+import {
+  formatTrafficMbps,
+  formatLatencyMs,
+  formatTemperatureC,
+  formatPowerWatts,
+} from '../../utils/trafficFormat';
 import { SiteBadge } from '../devices/SiteBadge';
 import { UNASSIGNED_SITE_ID } from '../../services/siteUtils';
 
@@ -420,7 +425,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
       labels: chartHistory.labels,
       datasets: [
         {
-          label: 'Overall Traffic In (Download) Mbps',
+          label: 'Overall Traffic In (Download)',
           data: chartHistory.inData,
           borderColor: '#00d4ff',
           backgroundColor: 'rgba(0, 212, 255, 0.14)',
@@ -431,7 +436,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
           pointBackgroundColor: '#00d4ff',
         },
         {
-          label: 'Overall Traffic Out (Upload) Mbps',
+          label: 'Overall Traffic Out (Upload)',
           data: chartHistory.outData,
           borderColor: '#a855f7',
           backgroundColor: 'rgba(168, 85, 247, 0.10)',
@@ -461,7 +466,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         borderWidth: 1,
         padding: 10,
         callbacks: {
-          label: (ctx) => ` ${ctx.dataset.label}: ${ctx.raw} Mbps`,
+          label: (ctx) => ` ${ctx.dataset.label}: ${formatTrafficMbps(ctx.raw).formatted}`,
         },
       },
     },
@@ -475,7 +480,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         ticks: {
           color: '#64748b',
           font: { family: 'JetBrains Mono', size: 10 },
-          callback: (val) => `${val} Mbps`,
+          callback: (val) => formatTrafficMbps(val).formatted,
         },
       },
     },
@@ -831,7 +836,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>WAN Internet Throughput</div>
             <div style={{ fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800, color: 'var(--cyan)' }}>
-              {trafficStats.totalBandwidth} <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)' }}>Mbps</span>
+              {formatTrafficMbps(trafficStats.totalBandwidth).val} <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)' }}>{formatTrafficMbps(trafficStats.totalBandwidth).unit}</span>
             </div>
           </div>
         </div>
@@ -971,7 +976,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <div style={{ background: 'var(--bg-card)', padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Ping Latency</div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--primary)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                  {selectedMatrixDevice.isOnline ? `${selectedMatrixDevice.latency} ms` : 'Timeout'}
+                  {selectedMatrixDevice.isOnline ? formatLatencyMs(selectedMatrixDevice.latency) : 'Timeout'}
                 </div>
               </div>
               <div style={{ background: 'var(--bg-card)', padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
@@ -983,13 +988,19 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <div style={{ background: 'rgba(0, 212, 255, 0.08)', padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(0, 212, 255, 0.2)' }}>
                 <div style={{ fontSize: 10, color: 'var(--cyan)' }}>Traffic IN</div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--cyan)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                  {((deviceTrafficMap[selectedMatrixDevice.ip]?.inMbps ?? selectedMatrixDevice.inMbps) || 0).toFixed(2)} <span style={{ fontSize: 9 }}>Mbps</span>
+                  {(() => {
+                    const fmt = formatTrafficMbps((deviceTrafficMap[selectedMatrixDevice.ip]?.inMbps ?? selectedMatrixDevice.inMbps) || 0);
+                    return <>{fmt.val} <span style={{ fontSize: 9 }}>{fmt.unit}</span></>;
+                  })()}
                 </div>
               </div>
               <div style={{ background: 'rgba(168, 85, 247, 0.08)', padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(168, 85, 247, 0.2)' }}>
                 <div style={{ fontSize: 10, color: '#c084fc' }}>Traffic OUT</div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: '#c084fc', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                  {((deviceTrafficMap[selectedMatrixDevice.ip]?.outMbps ?? selectedMatrixDevice.outMbps) || 0).toFixed(2)} <span style={{ fontSize: 9 }}>Mbps</span>
+                  {(() => {
+                    const fmt = formatTrafficMbps((deviceTrafficMap[selectedMatrixDevice.ip]?.outMbps ?? selectedMatrixDevice.outMbps) || 0);
+                    return <>{fmt.val} <span style={{ fontSize: 9 }}>{fmt.unit}</span></>;
+                  })()}
                 </div>
               </div>
             </div>
@@ -1032,7 +1043,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                   <Thermometer size={12} color={selectedMatrixDevice.temp > 60 ? 'var(--red)' : 'var(--orange)'} /> Temp
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: selectedMatrixDevice.temp > 60 ? 'var(--red)' : 'var(--text-primary)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                  {selectedMatrixDevice.temp != null ? `${selectedMatrixDevice.temp}°C` : 'N/A'}
+                  {selectedMatrixDevice.temp != null ? formatTemperatureC(selectedMatrixDevice.temp) : 'N/A'}
                 </div>
               </div>
 
@@ -1069,7 +1080,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                 <div style={{ background: 'rgba(15, 23, 42, 0.5)', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(16, 185, 129, 0.28)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--green)', fontWeight: 700 }}>
-                      <Zap size={13} color="var(--green)" /> PoE Power Telemetry (Total Budget: {budgetW}W)
+                      <Zap size={13} color="var(--green)" /> PoE Power Telemetry (Total Budget: {formatPowerWatts(budgetW)})
                     </span>
                     {selectedMatrixDevice.poe.activePorts > 0 && (
                       <span style={{ fontSize: 10, color: 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>
@@ -1081,13 +1092,13 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                     <div style={{ background: 'rgba(6, 9, 19, 0.55)', padding: '8px 10px', borderRadius: 4, border: '1px solid rgba(245, 158, 11, 0.28)' }}>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>PoE Allocated Power</div>
                       <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--amber)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                        {allocW}W <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({allocPct}%)</span>
+                        {formatPowerWatts(allocW)} <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({allocPct}%)</span>
                       </div>
                     </div>
                     <div style={{ background: 'rgba(6, 9, 19, 0.55)', padding: '8px 10px', borderRadius: 4, border: '1px solid rgba(16, 185, 129, 0.28)' }}>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>PoE Actual Consumption</div>
                       <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--green)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                        {actualW}W <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({actualPct}%)</span>
+                        {formatPowerWatts(actualW)} <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>({actualPct}%)</span>
                       </div>
                     </div>
                   </div>
@@ -1401,7 +1412,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                 <button
                   key={d.ip}
                   onClick={() => setSelectedMatrixDevice(d)}
-                  title={`${d.name || d.ip} (${d.ip})\nสถานะ: ${isOff ? 'OFFLINE' : 'ONLINE'}\nPing: ${d.latency}ms\nIN: ${d.inMbps} Mbps | OUT: ${d.outMbps} Mbps`}
+                  title={`${d.name || d.ip} (${d.ip})\nสถานะ: ${isOff ? 'OFFLINE' : 'ONLINE'}\nPing: ${formatLatencyMs(d.latency)}\nIN: ${formatTrafficMbps(d.inMbps).formatted} | OUT: ${formatTrafficMbps(d.outMbps).formatted}`}
                   style={{
                     width: '100%',
                     aspectRatio: isFullscreen ? '1 / 0.88' : '1 / 0.92',
@@ -1477,7 +1488,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                       gap: 2,
                     }}
                   >
-                    {isOff ? 'DOWN' : `${d.latency}ms`}
+                    {isOff ? 'DOWN' : formatLatencyMs(d.latency)}
                   </div>
                 </button>
               );
@@ -1519,10 +1530,10 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <span className="status-dot online"></span>
             </div>
             <div className="wan-metric-value" style={{ color: 'var(--primary)' }}>
-              <span>{trafficStats.currentIn}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>Mbps</span>
+              <span>{formatTrafficMbps(trafficStats.currentIn).val}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>{formatTrafficMbps(trafficStats.currentIn).unit}</span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Peak Inbound: <strong style={{ color: 'var(--text-primary)' }}>{trafficStats.peakIn} Mbps</strong>
+              Peak Inbound: <strong style={{ color: 'var(--text-primary)' }}>{formatTrafficMbps(trafficStats.peakIn).formatted}</strong>
             </div>
           </div>
         </div>
@@ -1552,10 +1563,10 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <span className="status-dot online"></span>
             </div>
             <div className="wan-metric-value" style={{ color: '#c084fc' }}>
-              <span>{trafficStats.currentOut}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>Mbps</span>
+              <span>{formatTrafficMbps(trafficStats.currentOut).val}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>{formatTrafficMbps(trafficStats.currentOut).unit}</span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Peak Outbound: <strong style={{ color: 'var(--text-primary)' }}>{trafficStats.peakOut} Mbps</strong>
+              Peak Outbound: <strong style={{ color: 'var(--text-primary)' }}>{formatTrafficMbps(trafficStats.peakOut).formatted}</strong>
             </div>
           </div>
         </div>
@@ -1862,7 +1873,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                       {/* Speed & Share Badge */}
                       <div className="talker-speed">
                         <div style={{ fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 900, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
-                          {item.totalMbps} <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>Mbps</span>
+                          {formatTrafficMbps(item.totalMbps).val} <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>{formatTrafficMbps(item.totalMbps).unit}</span>
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--cyan)', fontWeight: 600, whiteSpace: 'nowrap' }}>
                           {item.sharePercent}% <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>of network</span>
@@ -1880,7 +1891,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                             borderRight: '1px solid rgba(0,0,0,0.5)',
                             transition: 'width 0.3s ease',
                           }}
-                          title={`IN: ${item.inMbps} Mbps`}
+                          title={`IN: ${formatTrafficMbps(item.inMbps).formatted}`}
                         ></div>
                         <div
                           style={{
@@ -1888,13 +1899,13 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                             boxShadow: '0 0 6px rgba(168, 85, 247, 0.6)',
                             transition: 'width 0.4s ease',
                           }}
-                          title={`Outbound: ${item.outMbps} Mbps`}
+                          title={`Outbound: ${formatTrafficMbps(item.outMbps).formatted}`}
                         />
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontFamily: 'var(--font-mono)', flexShrink: 0, flexWrap: 'wrap' }}>
-                        <span style={{ color: 'var(--cyan)' }}>↓ {item.inMbps} Mbps</span>
-                        <span style={{ color: '#c084fc' }}>↑ {item.outMbps} Mbps</span>
+                        <span style={{ color: 'var(--cyan)' }}>↓ {formatTrafficMbps(item.inMbps).formatted}</span>
+                        <span style={{ color: '#c084fc' }}>↑ {formatTrafficMbps(item.outMbps).formatted}</span>
                       </div>
                     </div>
                   </div>
@@ -1941,7 +1952,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                     {topLeader.name || topLeader.ip}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--amber)', fontWeight: 600, marginTop: 3 }}>
-                    ครองสัดส่วน {topLeader.sharePercent}% ของทราฟฟิกทั้งระบบ ({topLeader.totalMbps} Mbps)
+                    ครองสัดส่วน {topLeader.sharePercent}% ของทราฟฟิกทั้งระบบ ({formatTrafficMbps(topLeader.totalMbps).formatted})
                   </div>
                 </div>
               )}
@@ -1950,15 +1961,15 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid rgba(148, 163, 184, 0.08)' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Average Throughput:</span>
-                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{avgThroughput} Mbps / Node</strong>
+                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{formatTrafficMbps(avgThroughput).formatted} / Node</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid rgba(148, 163, 184, 0.08)' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Peak Combined Inbound:</span>
-                  <strong style={{ color: 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>{trafficStats.peakIn} Mbps</strong>
+                  <strong style={{ color: 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>{formatTrafficMbps(trafficStats.peakIn).formatted}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid rgba(148, 163, 184, 0.08)' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Peak Combined Outbound:</span>
-                  <strong style={{ color: '#c084fc', fontFamily: 'var(--font-mono)' }}>{trafficStats.peakOut} Mbps</strong>
+                  <strong style={{ color: '#c084fc', fontFamily: 'var(--font-mono)' }}>{formatTrafficMbps(trafficStats.peakOut).formatted}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>WAN Uplink Port:</span>
