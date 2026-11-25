@@ -299,7 +299,6 @@ export function PerformanceModal({ isOpen, onClose, device, defaultTab = 'system
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      closeOnBackdropClick={false}
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Activity size={18} color="var(--primary)" />

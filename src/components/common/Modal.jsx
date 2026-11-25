@@ -7,7 +7,7 @@ export function Modal({
   title,
   children,
   maxWidth = 560,
-  closeOnBackdropClick = true,
+  closeOnBackdropClick = false,
 }) {
   useEffect(() => {
     const handleKeyDown = (e) => {

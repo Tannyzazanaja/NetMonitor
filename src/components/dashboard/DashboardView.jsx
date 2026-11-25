@@ -884,7 +884,6 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
             justifyContent: 'center',
             padding: 16,
           }}
-          onClick={() => setSelectedMatrixDevice(null)}
         >
           <div
             style={{
@@ -901,7 +900,6 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               flexDirection: 'column',
               gap: 14,
             }}
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border)', paddingBottom: 14 }}>
