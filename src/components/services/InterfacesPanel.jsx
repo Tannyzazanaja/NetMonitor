@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Line } from 'react-chartjs-2';
-import { Loader2, Activity, Network, Cable, Filter, CheckCircle2, AlertCircle, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { Loader2, Activity, Network, Cable, Filter, CheckCircle2, AlertCircle, ArrowDownLeft, ArrowUpRight, AlertTriangle } from 'lucide-react';
 import { PrometheusClient } from '../../services/prometheusService';
+import { formatTrafficRate } from '../../utils/trafficFormat';
 
 const promClient = new PrometheusClient();
 
@@ -65,15 +66,50 @@ export function InterfacesPanel({ device, timeRange }) {
     const fetchInterfaces = async () => {
       try {
         const cleanIp = (device.ip || '').trim().replace(/:\d+$/, '');
-        // Fetch Description, Operational Status, Alias, and HighSpeed
-        const [resDescr, resStatus, resAlias, resSpeed] = await Promise.allSettled([
+        // Fetch Description, Operational Status, Alias, HighSpeed, 64-bit Packet Totals, Errors & Discards
+        const [
+          resDescr,
+          resStatus,
+          resAlias,
+          resSpeed,
+          resRxPkts,
+          resTxPkts,
+          resInErr,
+          resOutErr,
+          resInDisc,
+          resOutDisc,
+        ] = await Promise.allSettled([
           promClient.instantQuery(`ifDescr{instance=~".*${cleanIp}.*"}`),
           promClient.instantQuery(`ifOperStatus{instance=~".*${cleanIp}.*"}`),
           promClient.instantQuery(`ifAlias{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`ifHighSpeed{instance=~".*${cleanIp}.*"}`)
+          promClient.instantQuery(`ifHighSpeed{instance=~".*${cleanIp}.*"}`),
+          promClient.instantQuery(`sum by (ifIndex) ({__name__=~"ifHCIn(Ucast|Multicast|Broadcast)Pkts", instance=~".*${cleanIp}.*"}) or sum by (ifIndex) ({__name__=~"ifIn(Ucast|NUcast)Pkts", instance=~".*${cleanIp}.*"})`),
+          promClient.instantQuery(`sum by (ifIndex) ({__name__=~"ifHCOut(Ucast|Multicast|Broadcast)Pkts", instance=~".*${cleanIp}.*"}) or sum by (ifIndex) ({__name__=~"ifOut(Ucast|NUcast)Pkts", instance=~".*${cleanIp}.*"})`),
+          promClient.instantQuery(`ifInErrors{instance=~".*${cleanIp}.*"}`),
+          promClient.instantQuery(`ifOutErrors{instance=~".*${cleanIp}.*"}`),
+          promClient.instantQuery(`ifInDiscards{instance=~".*${cleanIp}.*"}`),
+          promClient.instantQuery(`ifOutDiscards{instance=~".*${cleanIp}.*"}`),
         ]);
 
         const ifMap = new Map();
+        const ensureIf = (index, name = '', alias = '') => {
+          if (!ifMap.has(index)) {
+            ifMap.set(index, {
+              index,
+              name: name || `Port ${index}`,
+              status: 0,
+              alias: alias || '',
+              speed: '',
+              rxPkts: null,
+              txPkts: null,
+              inErrors: null,
+              outErrors: null,
+              inDiscards: null,
+              outDiscards: null,
+            });
+          }
+          return ifMap.get(index);
+        };
 
         if (resDescr.status === 'fulfilled' && resDescr.value) {
           resDescr.value.forEach(item => {
@@ -81,7 +117,7 @@ export function InterfacesPanel({ device, timeRange }) {
             if (index) {
               const name = item.metric.ifName || item.metric.ifDescr || `Port ${index}`;
               const alias = item.metric.ifAlias || '';
-              ifMap.set(index, { index, name, status: 0, alias, speed: '' });
+              ensureIf(index, name, alias);
             }
           });
         }
@@ -92,17 +128,13 @@ export function InterfacesPanel({ device, timeRange }) {
             const status = parseInt(item.value[1], 10);
             const name = item.metric.ifName || item.metric.ifDescr;
             const alias = item.metric.ifAlias || '';
-            if (ifMap.has(index)) {
-              const cur = ifMap.get(index);
-              cur.status = status; // 1 = up (เสียบสายแลนอยู่), 2 = down
-              if (name && (!cur.name || cur.name.startsWith('Port '))) {
-                cur.name = name;
-              }
-              if (alias && !cur.alias) {
-                cur.alias = alias;
-              }
-            } else {
-              ifMap.set(index, { index, name: name || `Port ${index}`, status, alias, speed: '' });
+            const cur = ensureIf(index, name, alias);
+            cur.status = status; // 1 = up (เสียบสายแลนอยู่), 2 = down
+            if (name && (!cur.name || cur.name.startsWith('Port '))) {
+              cur.name = name;
+            }
+            if (alias && !cur.alias) {
+              cur.alias = alias;
             }
           });
         }
@@ -127,6 +159,24 @@ export function InterfacesPanel({ device, timeRange }) {
             }
           });
         }
+
+        const applyCounter = (settled, field) => {
+          if (settled.status === 'fulfilled' && Array.isArray(settled.value)) {
+            settled.value.forEach(item => {
+              const index = item.metric?.ifIndex;
+              const val = Math.round(parseFloat(item.value?.[1]));
+              if (index && ifMap.has(index) && !isNaN(val) && val >= 0) {
+                ifMap.get(index)[field] = val;
+              }
+            });
+          }
+        };
+        applyCounter(resRxPkts, 'rxPkts');
+        applyCounter(resTxPkts, 'txPkts');
+        applyCounter(resInErr, 'inErrors');
+        applyCounter(resOutErr, 'outErrors');
+        applyCounter(resInDisc, 'inDiscards');
+        applyCounter(resOutDisc, 'outDiscards');
 
         const ifList = Array.from(ifMap.values()).map(item => ({
           ...item,
@@ -254,12 +304,8 @@ export function InterfacesPanel({ device, timeRange }) {
     return () => { isMounted = false; };
   }, [device, selectedIfIndex, timeRange]);
 
-  const formatBps = (bits) => {
-    if (bits >= 1e9) return (bits / 1e9).toFixed(2) + ' GB/s';
-    if (bits >= 1e6) return (bits / 1e6).toFixed(2) + ' MB/s';
-    if (bits >= 1e3) return (bits / 1e3).toFixed(2) + ' KB/s';
-    return (bits || 0).toFixed(0) + ' B/s';
-  };
+  const formatBps = (bits) => formatTrafficRate(bits || 0).formatted;
+  const formatPkts = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'));
 
   const chartOptions = useMemo(() => ({
     responsive: true,
@@ -456,9 +502,11 @@ export function InterfacesPanel({ device, timeRange }) {
                 const alias = i.alias ? ` (${i.alias})` : '';
                 const speed = i.speed ? ` · ${i.speed}` : '';
                 const typeTag = !i.isPhysical ? ' [Virtual/VLAN]' : '';
+                const totalErr = (i.inErrors || 0) + (i.outErrors || 0);
+                const errTag = totalErr > 0 ? ` ⚠ Err:${totalErr}` : '';
                 return (
                   <option key={i.index} value={i.index}>
-                    {statusIndicator} {i.name}{alias} · [{statusText}{speed}]{typeTag}
+                    {statusIndicator} {i.name}{alias} · [{statusText}{speed}]{typeTag}{errTag}
                   </option>
                 );
               })
@@ -521,6 +569,88 @@ export function InterfacesPanel({ device, timeRange }) {
               <strong>{formatBps(latestOut)}</strong>
             </div>
           </div>
+
+          {/* 64-bit Packet Counters & Error/Discard Telemetry Strip */}
+          {(selectedIf.rxPkts !== null || selectedIf.txPkts !== null || selectedIf.inErrors !== null || selectedIf.outDiscards !== null) && (
+            <div
+              style={{
+                width: '100%',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                gap: 8,
+                paddingTop: 10,
+                borderTop: '1px solid rgba(148, 163, 184, 0.1)',
+                fontSize: 11,
+              }}
+            >
+              <div style={{ padding: '6px 10px', borderRadius: 6, background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(148, 163, 184, 0.12)' }}>
+                <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>Total Rx Packets (64-bit)</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: '#34d399', marginTop: 2 }}>
+                  {formatPkts(selectedIf.rxPkts)} <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--text-muted)' }}>pkts</span>
+                </div>
+              </div>
+
+              <div style={{ padding: '6px 10px', borderRadius: 6, background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(148, 163, 184, 0.12)' }}>
+                <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>Total Tx Packets (64-bit)</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: '#60a5fa', marginTop: 2 }}>
+                  {formatPkts(selectedIf.txPkts)} <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--text-muted)' }}>pkts</span>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: 6,
+                  background: ((selectedIf.inErrors || 0) + (selectedIf.outErrors || 0)) > 0
+                    ? 'rgba(239, 68, 68, 0.14)'
+                    : 'rgba(15, 23, 42, 0.7)',
+                  border: ((selectedIf.inErrors || 0) + (selectedIf.outErrors || 0)) > 0
+                    ? '1px solid rgba(239, 68, 68, 0.4)'
+                    : '1px solid rgba(148, 163, 184, 0.12)',
+                }}
+              >
+                <div style={{ color: 'var(--text-muted)', fontSize: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  {((selectedIf.inErrors || 0) + (selectedIf.outErrors || 0)) > 0 && <AlertTriangle size={11} color="var(--red)" />}
+                  <span>Packet Errors (In / Out)</span>
+                </div>
+                <div
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontWeight: 700,
+                    color: ((selectedIf.inErrors || 0) + (selectedIf.outErrors || 0)) > 0 ? '#fca5a5' : 'var(--text-secondary)',
+                    marginTop: 2,
+                  }}
+                >
+                  {formatPkts(selectedIf.inErrors)} / {formatPkts(selectedIf.outErrors)}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: 6,
+                  background: ((selectedIf.inDiscards || 0) + (selectedIf.outDiscards || 0)) > 0
+                    ? 'rgba(245, 158, 11, 0.12)'
+                    : 'rgba(15, 23, 42, 0.7)',
+                  border: ((selectedIf.inDiscards || 0) + (selectedIf.outDiscards || 0)) > 0
+                    ? '1px solid rgba(245, 158, 11, 0.35)'
+                    : '1px solid rgba(148, 163, 184, 0.12)',
+                }}
+              >
+                <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>Packet Discards (In / Out)</div>
+                <div
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontWeight: 700,
+                    color: ((selectedIf.inDiscards || 0) + (selectedIf.outDiscards || 0)) > 0 ? '#fbbf24' : 'var(--text-secondary)',
+                    marginTop: 2,
+                  }}
+                >
+                  {formatPkts(selectedIf.inDiscards)} / {formatPkts(selectedIf.outDiscards)}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

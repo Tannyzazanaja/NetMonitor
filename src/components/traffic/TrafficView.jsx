@@ -178,7 +178,7 @@ export function TrafficView() {
       labels: topDevices.map(d => d.name),
       datasets: [
         {
-          label: `Avg Total Traffic (${timeRange}) MB/s`,
+          label: `Avg Total Traffic (${timeRange}) Mbps`,
           data: topDevices.map(d => d.totalMbps),
           backgroundColor: 'rgba(0, 212, 255, 0.65)',
           borderRadius: 6,

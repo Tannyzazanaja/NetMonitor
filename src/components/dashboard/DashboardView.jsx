@@ -420,7 +420,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
       labels: chartHistory.labels,
       datasets: [
         {
-          label: 'Overall Traffic In (Download) MB/s',
+          label: 'Overall Traffic In (Download) Mbps',
           data: chartHistory.inData,
           borderColor: '#00d4ff',
           backgroundColor: 'rgba(0, 212, 255, 0.14)',
@@ -431,7 +431,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
           pointBackgroundColor: '#00d4ff',
         },
         {
-          label: 'Overall Traffic Out (Upload) MB/s',
+          label: 'Overall Traffic Out (Upload) Mbps',
           data: chartHistory.outData,
           borderColor: '#a855f7',
           backgroundColor: 'rgba(168, 85, 247, 0.10)',
@@ -461,7 +461,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         borderWidth: 1,
         padding: 10,
         callbacks: {
-          label: (ctx) => ` ${ctx.dataset.label}: ${ctx.raw} MB/s`,
+          label: (ctx) => ` ${ctx.dataset.label}: ${ctx.raw} Mbps`,
         },
       },
     },
@@ -475,7 +475,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         ticks: {
           color: '#64748b',
           font: { family: 'JetBrains Mono', size: 10 },
-          callback: (val) => `${val} MB/s`,
+          callback: (val) => `${val} Mbps`,
         },
       },
     },
@@ -831,7 +831,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>WAN Internet Throughput</div>
             <div style={{ fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800, color: 'var(--cyan)' }}>
-              {trafficStats.totalBandwidth} <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)' }}>MB/s</span>
+              {trafficStats.totalBandwidth} <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)' }}>Mbps</span>
             </div>
           </div>
         </div>
@@ -1519,10 +1519,10 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <span className="status-dot online"></span>
             </div>
             <div className="wan-metric-value" style={{ color: 'var(--primary)' }}>
-              <span>{trafficStats.currentIn}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>MB/s</span>
+              <span>{trafficStats.currentIn}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>Mbps</span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Peak Inbound: <strong style={{ color: 'var(--text-primary)' }}>{trafficStats.peakIn} MB/s</strong>
+              Peak Inbound: <strong style={{ color: 'var(--text-primary)' }}>{trafficStats.peakIn} Mbps</strong>
             </div>
           </div>
         </div>
@@ -1552,10 +1552,10 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <span className="status-dot online"></span>
             </div>
             <div className="wan-metric-value" style={{ color: '#c084fc' }}>
-              <span>{trafficStats.currentOut}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>MB/s</span>
+              <span>{trafficStats.currentOut}</span> <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>Mbps</span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Peak Outbound: <strong style={{ color: 'var(--text-primary)' }}>{trafficStats.peakOut} MB/s</strong>
+              Peak Outbound: <strong style={{ color: 'var(--text-primary)' }}>{trafficStats.peakOut} Mbps</strong>
             </div>
           </div>
         </div>
@@ -1950,15 +1950,15 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid rgba(148, 163, 184, 0.08)' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Average Throughput:</span>
-                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{avgThroughput} MB/s / Node</strong>
+                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{avgThroughput} Mbps / Node</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid rgba(148, 163, 184, 0.08)' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Peak Combined Inbound:</span>
-                  <strong style={{ color: 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>{trafficStats.peakIn} MB/s</strong>
+                  <strong style={{ color: 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>{trafficStats.peakIn} Mbps</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid rgba(148, 163, 184, 0.08)' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Peak Combined Outbound:</span>
-                  <strong style={{ color: '#c084fc', fontFamily: 'var(--font-mono)' }}>{trafficStats.peakOut} MB/s</strong>
+                  <strong style={{ color: '#c084fc', fontFamily: 'var(--font-mono)' }}>{trafficStats.peakOut} Mbps</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>WAN Uplink Port:</span>

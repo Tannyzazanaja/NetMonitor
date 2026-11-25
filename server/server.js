@@ -1548,6 +1548,13 @@ function queryDevicePerformance(ip, community) {
       '1.3.6.1.4.1.6574.1.1.0', // synoCPU
       '1.3.6.1.4.1.6574.1.3.0', // synoMemory
       '1.3.6.1.4.1.1991.1.1.2.1.53.0', // ruckus snAgGblDynMemUtil (%)
+      '1.3.6.1.4.1.1991.1.1.2.1.52.0', // ruckus snAgGblCpuUtil1MinAvg (%)
+      '1.3.6.1.4.1.1991.1.1.2.1.51.0', // ruckus snAgGblCpuUtil5SecAvg (%)
+      '1.3.6.1.4.1.1991.1.1.2.1.35.0', // ruckus snAgGblCpuUtilData (%)
+      '1.3.6.1.4.1.1991.1.1.1.1.2.0',  // ruckus snChasSerNum
+      '1.3.6.1.4.1.1991.1.1.1.1.18.0', // ruckus snChasActualTemperature (0.5°C units)
+      '1.3.6.1.4.1.1991.1.1.2.14.4.1.0', // ruckus snAgentPoeGblPowerCapacityTotal (mW)
+      '1.3.6.1.4.1.1991.1.1.2.14.4.2.0', // ruckus snAgentPoeGblPowerCapacityFree (mW)
     ];
 
     const tableRoots = [
@@ -1563,6 +1570,11 @@ function queryDevicePerformance(ip, community) {
       '1.3.6.1.4.1.9.6.1.101.53.15.1.10', // ciscoSmbTemperature (Catalyst 1200/1300/CBS)
       '1.3.6.1.4.1.9.9.13.1.5.1.3',    // ciscoEnvMonSupplyState
       '1.3.6.1.4.1.9.9.13.1.4.1.3',    // ciscoEnvMonFanState
+      '1.3.6.1.4.1.1991.1.1.2.11.1.1.4', // ruckus snAgentCpuUtilValue (%)
+      '1.3.6.1.4.1.1991.1.1.2.11.1.1.6', // ruckus snAgentCpuUtil100thPercent (0.01%)
+      '1.3.6.1.4.1.1991.1.1.2.13.1.1.4', // ruckus snAgentTempValue (0.5°C units)
+      '1.3.6.1.4.1.1991.1.1.1.2.1.1.3',  // ruckus snChasPwrSupplyOperStatus (2=normal, 3=failure)
+      '1.3.6.1.4.1.1991.1.1.1.3.1.1.3',  // ruckus snChasFanOperStatus (2=normal, 3=failure)
       '1.3.6.1.2.1.105.1.3.1.1.2',     // pethMainPsePower (Total Nominal PoE Budget W)
       '1.3.6.1.2.1.105.1.3.1.1.4',     // pethMainPseConsumptionPower (Measured Main PSE Consumption W)
       '1.3.6.1.4.1.9.9.402.1.3.1.4',   // cpeExtMainPseUsedPower (Cisco Total Allocated PoE in mW)
@@ -1605,6 +1617,11 @@ function queryDevicePerformance(ip, community) {
             }
           }
         }
+        // 2.1 Ruckus ICX Chassis Serial Number fallback
+        if (!serial && map['1.3.6.1.4.1.1991.1.1.1.1.2.0']) {
+          const s = (map['1.3.6.1.4.1.1991.1.1.1.1.2.0'] || '').trim();
+          if (s && s.length >= 4 && !s.includes('\0')) serial = s;
+        }
 
         // 3. CPU (%)
         let cpu = null;
@@ -1634,7 +1651,36 @@ function queryDevicePerformance(ip, community) {
         if (cpu === null && map['1.3.6.1.4.1.6574.1.1.0']) {
           cpu = parseFloat(map['1.3.6.1.4.1.6574.1.1.0']);
         }
-        // 3.6 Host Resources
+        // 3.6 Ruckus ICX / Brocade FastIron CPU (1-min avg -> 5-sec avg -> legacy -> table)
+        if (cpu === null && map['1.3.6.1.4.1.1991.1.1.2.1.52.0'] !== undefined) {
+          const v = parseFloat(map['1.3.6.1.4.1.1991.1.1.2.1.52.0']);
+          if (!isNaN(v) && v >= 0 && v <= 100) cpu = v;
+        }
+        if (cpu === null && map['1.3.6.1.4.1.1991.1.1.2.1.51.0'] !== undefined) {
+          const v = parseFloat(map['1.3.6.1.4.1.1991.1.1.2.1.51.0']);
+          if (!isNaN(v) && v >= 0 && v <= 100) cpu = v;
+        }
+        if (cpu === null && map['1.3.6.1.4.1.1991.1.1.2.1.35.0'] !== undefined) {
+          const v = parseFloat(map['1.3.6.1.4.1.1991.1.1.2.1.35.0']);
+          if (!isNaN(v) && v >= 0 && v <= 100) cpu = v;
+        }
+        if (cpu === null) {
+          for (const k in map) {
+            if (k.startsWith('1.3.6.1.4.1.1991.1.1.2.11.1.1.4.')) {
+              const v = parseFloat(map[k]);
+              if (!isNaN(v) && v >= 0 && v <= 100) { cpu = v; break; }
+            }
+          }
+        }
+        if (cpu === null) {
+          for (const k in map) {
+            if (k.startsWith('1.3.6.1.4.1.1991.1.1.2.11.1.1.6.')) {
+              const v = parseFloat(map[k]);
+              if (!isNaN(v) && v >= 0 && v <= 10000) { cpu = Math.round((v / 100) * 10) / 10; break; }
+            }
+          }
+        }
+        // 3.7 Host Resources
         if (cpu === null) {
           for (const k in map) {
             if (k.startsWith('1.3.6.1.2.1.25.3.3.1.2.')) {
@@ -1692,6 +1738,19 @@ function queryDevicePerformance(ip, community) {
               if (temp === null || val > temp) temp = val;
             }
           }
+          // Ruckus ICX Temperature (reported in 0.5°C units -> divide by 2)
+          if (
+            k === '1.3.6.1.4.1.1991.1.1.1.1.18.0' ||
+            k.startsWith('1.3.6.1.4.1.1991.1.1.2.13.1.1.4.')
+          ) {
+            const rawHalfC = parseFloat(map[k]);
+            if (!isNaN(rawHalfC) && rawHalfC > 0) {
+              const celsius = Math.round((rawHalfC / 2) * 10) / 10;
+              if (celsius >= 10 && celsius <= 120) {
+                if (temp === null || celsius > temp) temp = celsius;
+              }
+            }
+          }
         }
 
         // 6. Environmental: Power Supply (PSU)
@@ -1700,12 +1759,15 @@ function queryDevicePerformance(ip, community) {
         const psuStates = [];
         for (const k in map) {
           if (k.startsWith('1.3.6.1.4.1.9.9.13.1.5.1.3.')) {
-            psuStates.push(parseInt(map[k], 10));
+            psuStates.push({ vendor: 'cisco', state: parseInt(map[k], 10) });
+          } else if (k.startsWith('1.3.6.1.4.1.1991.1.1.1.2.1.1.3.')) {
+            // Ruckus snChasPwrSupplyOperStatus: 1=other, 2=normal, 3=failure
+            psuStates.push({ vendor: 'ruckus', state: parseInt(map[k], 10) });
           }
         }
         if (psuStates.length > 0) {
-          const hasFault = psuStates.some(s => s === 3 || s === 4);
-          const hasWarning = psuStates.some(s => s === 2);
+          const hasFault = psuStates.some(s => (s.vendor === 'ruckus' ? s.state === 3 : (s.state === 3 || s.state === 4)));
+          const hasWarning = psuStates.some(s => (s.vendor === 'cisco' && s.state === 2));
           if (hasFault) {
             psuStatus = 'critical';
             psuLabel = 'PSU Fault';
@@ -1727,12 +1789,15 @@ function queryDevicePerformance(ip, community) {
         const fanStates = [];
         for (const k in map) {
           if (k.startsWith('1.3.6.1.4.1.9.9.13.1.4.1.3.')) {
-            fanStates.push(parseInt(map[k], 10));
+            fanStates.push({ vendor: 'cisco', state: parseInt(map[k], 10) });
+          } else if (k.startsWith('1.3.6.1.4.1.1991.1.1.1.3.1.1.3.')) {
+            // Ruckus snChasFanOperStatus: 1=other, 2=normal, 3=failure
+            fanStates.push({ vendor: 'ruckus', state: parseInt(map[k], 10) });
           }
         }
         if (fanStates.length > 0) {
-          const hasFault = fanStates.some(s => s === 3 || s === 4);
-          const hasWarning = fanStates.some(s => s === 2);
+          const hasFault = fanStates.some(s => (s.vendor === 'ruckus' ? s.state === 3 : (s.state === 3 || s.state === 4)));
+          const hasWarning = fanStates.some(s => (s.vendor === 'cisco' && s.state === 2));
           if (hasFault) {
             fanStatus = 'critical';
             fanLabel = 'Fan Failure';
@@ -1748,12 +1813,23 @@ function queryDevicePerformance(ip, community) {
         // 8. PoE Power Utilization: PoE Allocated Power & PoE Actual Consumption (Watts)
         let poe = null;
         let poeBudget = null, poeConsumed = null, cpeMainUsed = null, smbMainConsumed = null, smbMainAllocated = null;
+        let ruckusPoeTotalMw = null, ruckusPoeFreeMw = null;
         for (const k in map) {
           if (k.startsWith('1.3.6.1.2.1.105.1.3.1.1.2.')) poeBudget = parseFloat(map[k]);
           if (k.startsWith('1.3.6.1.2.1.105.1.3.1.1.4.')) poeConsumed = parseFloat(map[k]);
           if (k.startsWith('1.3.6.1.4.1.9.9.402.1.3.1.4.')) cpeMainUsed = parseFloat(map[k]);
           if (k.startsWith('1.3.6.1.4.1.9.6.1.101.108.1.3.1.3.')) smbMainConsumed = parseFloat(map[k]);
           if (k.startsWith('1.3.6.1.4.1.9.6.1.101.108.1.3.1.4.')) smbMainAllocated = parseFloat(map[k]);
+          if (k === '1.3.6.1.4.1.1991.1.1.2.14.4.1.0') ruckusPoeTotalMw = parseFloat(map[k]);
+          if (k === '1.3.6.1.4.1.1991.1.1.2.14.4.2.0') ruckusPoeFreeMw = parseFloat(map[k]);
+        }
+
+        // Ruckus ICX Global PoE Budget fallback (mW -> W) when standard pethMainPsePower is unavailable
+        if ((poeBudget === null || isNaN(poeBudget) || poeBudget <= 0) && ruckusPoeTotalMw !== null && !isNaN(ruckusPoeTotalMw) && ruckusPoeTotalMw > 0) {
+          poeBudget = Math.round((ruckusPoeTotalMw / 1000) * 10) / 10;
+          if ((poeConsumed === null || isNaN(poeConsumed)) && ruckusPoeFreeMw !== null && !isNaN(ruckusPoeFreeMw) && ruckusPoeFreeMw >= 0) {
+            poeConsumed = Math.max(0, Math.round(((ruckusPoeTotalMw - ruckusPoeFreeMw) / 1000) * 10) / 10);
+          }
         }
 
         if (poeBudget !== null && !isNaN(poeBudget) && poeBudget > 0) {
@@ -1770,14 +1846,16 @@ function queryDevicePerformance(ip, community) {
               ciscoAllocVbs,
               ciscoActualVbs,
               smbActualVbs,
-              smbAllocVbs
+              smbAllocVbs,
+              ruckusActualVbs
             ] = await Promise.all([
               snmpSubtree(session, '1.3.6.1.2.1.105.1.1.1.6', 900),          // pethPsePortDetectionStatus (3 = deliveringPower)
               snmpSubtree(session, '1.3.6.1.2.1.105.1.1.1.10', 900),         // pethPsePortPowerClassifications (1..5)
               snmpSubtree(session, '1.3.6.1.4.1.9.9.402.1.2.1.8', 900),      // cpeExtPsePortPwrAllocated (mW)
               snmpSubtree(session, '1.3.6.1.4.1.9.9.402.1.2.1.9', 900),      // cpeExtPsePortPwrConsumption (mW)
               snmpSubtree(session, '1.3.6.1.4.1.9.6.1.101.108.1.1.1.4', 900), // rlPethPsePortOutputPower (mW)
-              snmpSubtree(session, '1.3.6.1.4.1.9.6.1.101.108.1.1.1.12', 900) // rlPethPsePortMaxPowerAllocAllowed (mW)
+              snmpSubtree(session, '1.3.6.1.4.1.9.6.1.101.108.1.1.1.12', 900), // rlPethPsePortMaxPowerAllocAllowed (mW)
+              snmpSubtree(session, '1.3.6.1.4.1.1991.1.1.2.14.2.2.1.5', 900)  // ruckus snAgentPoePortConsumed (mW)
             ]);
 
             const deliveringIndices = new Set();
@@ -1805,6 +1883,18 @@ function queryDevicePerformance(ip, community) {
                 if (!isNaN(v) && v > 0) sumMw += v;
               });
               if (sumMw > 0) portActualWatts = Math.round((sumMw / 1000) * 10) / 10;
+            } else if (ruckusActualVbs.length > 0) {
+              let sumMw = 0;
+              let rkActive = 0;
+              ruckusActualVbs.forEach(vb => {
+                const v = parseFloat(vb.value.toString());
+                if (!isNaN(v) && v > 0) {
+                  sumMw += v;
+                  rkActive += 1;
+                }
+              });
+              if (sumMw > 0) portActualWatts = Math.round((sumMw / 1000) * 10) / 10;
+              if (activePorts === 0 && rkActive > 0) activePorts = rkActive;
             }
 
             // 8.2 Allocated Power from Cisco / SMB / IEEE 802.3 Port Classifications
