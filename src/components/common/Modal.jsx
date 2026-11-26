@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export function Modal({
@@ -25,7 +26,7 @@ export function Modal({
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
       className="modal-backdrop"
       onClick={(e) => {
@@ -54,4 +55,10 @@ export function Modal({
       </div>
     </div>
   );
+
+  const portalTarget = typeof document !== 'undefined'
+    ? (document.fullscreenElement || document.body)
+    : null;
+
+  return portalTarget ? createPortal(modalContent, portalTarget) : modalContent;
 }

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Sparkles,
   CheckCircle2,
@@ -28,6 +29,19 @@ export function TopologyDiscoveryModal() {
   const [selectedLayout, setSelectedLayout] = useState('hierarchical');
   const [isApplying, setIsApplying] = useState(false);
 
+  useEffect(() => {
+    if (!isDiscoveryModalOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') closeDiscoveryModal();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isDiscoveryModalOpen, closeDiscoveryModal]);
+
   if (!isDiscoveryModalOpen || !discoveryPreview) return null;
 
   const { stats, nodes = [], edges = [], durationMs = 0 } = discoveryPreview;
@@ -41,14 +55,14 @@ export function TopologyDiscoveryModal() {
     }
   };
 
-  return (
+  const modalContent = (
     <div
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(5, 10, 24, 0.75)',
         backdropFilter: 'blur(8px)',
-        zIndex: 1000,
+        zIndex: 1300,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -373,4 +387,10 @@ export function TopologyDiscoveryModal() {
       </div>
     </div>
   );
+
+  const portalTarget = typeof document !== 'undefined'
+    ? (document.fullscreenElement || document.body)
+    : null;
+
+  return portalTarget ? createPortal(modalContent, portalTarget) : modalContent;
 }

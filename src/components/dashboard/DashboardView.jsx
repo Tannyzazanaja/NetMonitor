@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Maximize,
   Minimize,
@@ -112,6 +113,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
 
   const matrixPanelRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const selectedMatrixDeviceRef = useRef(null);
 
   const toggleFullscreen = () => {
     if (!isFullscreen) {
@@ -139,7 +141,11 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
     };
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        setIsFullscreen(false);
+        if (selectedMatrixDeviceRef.current) {
+          setSelectedMatrixDevice(null);
+        } else {
+          setIsFullscreen(false);
+        }
       }
     };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
@@ -197,6 +203,17 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
   const [selectedMatrixDevice, setSelectedMatrixDevice] = useState(null);
   const [matrixSearch, setMatrixSearch] = useState('');
   const [matrixStatusFilter, setMatrixStatusFilter] = useState('all'); // 'all', 'switch', 'online', 'offline'
+
+  useEffect(() => {
+    selectedMatrixDeviceRef.current = selectedMatrixDevice;
+    if (selectedMatrixDevice) {
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = '';
+      };
+    }
+    return undefined;
+  }, [selectedMatrixDevice]);
 
   // Helper for Device Icon
   const getDeviceIcon = useCallback((category, type) => {
@@ -870,15 +887,21 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
       >
       {/* ══════════════════════════════════════════════════════════
           DEVICE QUICK INSPECTION MODAL (POPUP ON CLICK)
+          Rendered via Portal so .panel backdrop-filter never traps position:fixed
           ══════════════════════════════════════════════════════════ */}
-      {selectedMatrixDevice && (
+      {selectedMatrixDevice && (() => {
+        const portalTarget = typeof document !== 'undefined'
+          ? (document.fullscreenElement || document.body)
+          : null;
+        const quickInspectionModal = (
         <div
           style={{
             position: 'fixed',
             inset: 0,
             background: 'rgba(3, 7, 18, 0.75)',
             backdropFilter: 'blur(8px)',
-            zIndex: 1000,
+            WebkitBackdropFilter: 'blur(8px)',
+            zIndex: 1300,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1158,7 +1181,9 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
             </div>
           </div>
         </div>
-      )}
+        );
+        return portalTarget ? createPortal(quickInspectionModal, portalTarget) : quickInspectionModal;
+      })()}
         {/* Header & Controls */}
         <div
           style={{
