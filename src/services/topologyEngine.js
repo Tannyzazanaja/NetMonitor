@@ -5,7 +5,7 @@
  * 9 Standardized Node Types, 4 Edge Types, and Dual Layout Engines.
  */
 
-import { detectOSAndType, isInfrastructureDevice, NODE_TYPES, EDGE_TYPES, getNodeTypeMetadata } from './deviceClassifier';
+import { detectOSAndType, isInfrastructureDevice, NODE_TYPES, EDGE_TYPES, getNodeTypeMetadata } from './deviceClassifier.js';
 
 export { NODE_TYPES, EDGE_TYPES, getNodeTypeMetadata };
 
@@ -66,9 +66,11 @@ export function isPhysicalPort(portStr) {
   if (!portStr) return true; // If port not explicitly specified, do not discard valid link
   const s = String(portStr).trim().toLowerCase();
 
-  // 1. Strictly exclude virtual / software / VLAN / internal interfaces
-  if (/^(vlan|null|loopback|stack|cpu|control|span|internal|virtual|tun|mgmt|management|bluetooth|mgmteth|unrouted|dummy|bond|bridge)/i.test(s) ||
-      /\b(vlan|null|loopback|stacksub|controlplane|virtual|mgmteth|management|unknown)\b/i.test(s)) {
+  // 1. Strictly exclude virtual / software / VLAN / internal / OOB management interfaces
+  if (/^(vlan|vl\d+|null|nu\d*|loopback|lo\d+|stack|cpu|control|span|internal|virtual|tun|tu\d+|mgmt|management|bluetooth|bl\d+\/\d+|mgmteth|unrouted|dummy|bond|bridge|logical-int|wbanat-int|user defined port|mtplap|appgigabitethernet|ap\d+\/\d+\/\d+|trk\d+|port-channel\d*|po\d+|lag\d*)/i.test(s) ||
+      /\b(vlan|null|loopback\d*|stacksub|controlplane|virtual|mgmteth|management|oob|bluetooth|logical-int|wbanat-int|user defined port|mtplap|appgigabitethernet|unknown)\b/i.test(s) ||
+      /^(gi|gigabitethernet)0\/0$/i.test(s) ||
+      /^(fa|fastethernet)0$/i.test(s)) {
     return false;
   }
 

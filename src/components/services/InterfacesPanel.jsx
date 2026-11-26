@@ -3,50 +3,9 @@ import { Line } from 'react-chartjs-2';
 import { Loader2, Activity, Network, Cable, Filter, CheckCircle2, AlertCircle, ArrowDownLeft, ArrowUpRight, AlertTriangle } from 'lucide-react';
 import { PrometheusClient } from '../../services/prometheusService';
 import { formatTrafficRate, formatLinkSpeedMbps, formatPackets } from '../../utils/trafficFormat';
+import { buildPromQLInstanceRegex, classifyInterface } from '../../utils/interfaceClassifier';
 
 const promClient = new PrometheusClient();
-
-// Helper to determine if an interface is a physical front-panel switch port (vs Virtual / SVI / Port-Channel)
-function isPhysicalInterface(name = '', alias = '') {
-  const str = `${name} ${alias}`.toLowerCase();
-  
-  // Virtual / Logical interface blacklist
-  if (
-    /\bvlan\b/i.test(str) ||
-    /\bvl\d+/i.test(str) ||
-    /\bsvi\b/i.test(str) ||
-    /\bloopback\b/i.test(str) ||
-    /\blo\d*\b/i.test(str) ||
-    /\bnull\b/i.test(str) ||
-    /\bnu\d*\b/i.test(str) ||
-    /\bport-channel\b/i.test(str) ||
-    /\bpo\d+\b/i.test(str) ||
-    /\blag\b/i.test(str) ||
-    /\bbundle\b/i.test(str) ||
-    /\btrunk\b/i.test(str) ||
-    /\bstack/i.test(str) ||
-    /\bcpu\b/i.test(str) ||
-    /\binternal\b/i.test(str) ||
-    /\btunnel\b/i.test(str) ||
-    /\btu\d+\b/i.test(str) ||
-    /\bgre\b/i.test(str) ||
-    /\beoip\b/i.test(str) ||
-    /\btap\b/i.test(str) ||
-    /\bcontrol plane\b/i.test(str) ||
-    /\boob\b/i.test(str)
-  ) {
-    return false;
-  }
-
-  // If the fallback name is "Port X" where X >= 60, it's typically an internal SNMP virtual index
-  const portMatch = name.match(/^Port\s+(\d+)$/i);
-  if (portMatch) {
-    const portNum = parseInt(portMatch[1], 10);
-    if (portNum >= 60) return false;
-  }
-
-  return true;
-}
 
 export function InterfacesPanel({ device, timeRange }) {
   const [interfaces, setInterfaces] = useState([]);
@@ -66,6 +25,9 @@ export function InterfacesPanel({ device, timeRange }) {
     const fetchInterfaces = async () => {
       try {
         const cleanIp = (device.ip || '').trim().replace(/:\d+$/, '');
+        const instRegex = buildPromQLInstanceRegex(cleanIp);
+        if (!instRegex) return;
+
         // Fetch Description, Operational Status, Alias, HighSpeed, 64-bit Packet Totals, Errors & Discards
         const [
           resDescr,
@@ -79,24 +41,25 @@ export function InterfacesPanel({ device, timeRange }) {
           resInDisc,
           resOutDisc,
         ] = await Promise.allSettled([
-          promClient.instantQuery(`ifDescr{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`ifOperStatus{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`ifAlias{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`ifHighSpeed{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`sum by (ifIndex) ({__name__=~"ifHCIn(Ucast|Multicast|Broadcast)Pkts", instance=~".*${cleanIp}.*"}) or sum by (ifIndex) ({__name__=~"ifIn(Ucast|NUcast)Pkts", instance=~".*${cleanIp}.*"})`),
-          promClient.instantQuery(`sum by (ifIndex) ({__name__=~"ifHCOut(Ucast|Multicast|Broadcast)Pkts", instance=~".*${cleanIp}.*"}) or sum by (ifIndex) ({__name__=~"ifOut(Ucast|NUcast)Pkts", instance=~".*${cleanIp}.*"})`),
-          promClient.instantQuery(`ifInErrors{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`ifOutErrors{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`ifInDiscards{instance=~".*${cleanIp}.*"}`),
-          promClient.instantQuery(`ifOutDiscards{instance=~".*${cleanIp}.*"}`),
+          promClient.instantQuery(`ifDescr{instance=~"${instRegex}"}`),
+          promClient.instantQuery(`ifOperStatus{instance=~"${instRegex}"}`),
+          promClient.instantQuery(`ifAlias{instance=~"${instRegex}"}`),
+          promClient.instantQuery(`ifHighSpeed{instance=~"${instRegex}"}`),
+          promClient.instantQuery(`sum by (ifIndex) ({__name__=~"ifHCIn(Ucast|Multicast|Broadcast)Pkts", instance=~"${instRegex}"}) or sum by (ifIndex) ({__name__=~"ifIn(Ucast|NUcast)Pkts", instance=~"${instRegex}"})`),
+          promClient.instantQuery(`sum by (ifIndex) ({__name__=~"ifHCOut(Ucast|Multicast|Broadcast)Pkts", instance=~"${instRegex}"}) or sum by (ifIndex) ({__name__=~"ifOut(Ucast|NUcast)Pkts", instance=~"${instRegex}"})`),
+          promClient.instantQuery(`ifInErrors{instance=~"${instRegex}"}`),
+          promClient.instantQuery(`ifOutErrors{instance=~"${instRegex}"}`),
+          promClient.instantQuery(`ifInDiscards{instance=~"${instRegex}"}`),
+          promClient.instantQuery(`ifOutDiscards{instance=~"${instRegex}"}`),
         ]);
 
         const ifMap = new Map();
-        const ensureIf = (index, name = '', alias = '') => {
+        const ensureIf = (index, name = '', alias = '', descr = '') => {
           if (!ifMap.has(index)) {
             ifMap.set(index, {
               index,
               name: name || `Port ${index}`,
+              descr: descr || '',
               status: 0,
               alias: alias || '',
               speed: '',
@@ -116,8 +79,10 @@ export function InterfacesPanel({ device, timeRange }) {
             const index = item.metric.ifIndex;
             if (index) {
               const name = item.metric.ifName || item.metric.ifDescr || `Port ${index}`;
+              const descr = item.metric.ifDescr || '';
               const alias = item.metric.ifAlias || '';
-              ensureIf(index, name, alias);
+              const cur = ensureIf(index, name, alias, descr);
+              if (descr && !cur.descr) cur.descr = descr;
             }
           });
         }
@@ -127,11 +92,15 @@ export function InterfacesPanel({ device, timeRange }) {
             const index = item.metric.ifIndex;
             const status = parseInt(item.value[1], 10);
             const name = item.metric.ifName || item.metric.ifDescr;
+            const descr = item.metric.ifDescr || '';
             const alias = item.metric.ifAlias || '';
-            const cur = ensureIf(index, name, alias);
-            cur.status = status; // 1 = up (เสียบสายแลนอยู่), 2 = down
+            const cur = ensureIf(index, name, alias, descr);
+            cur.status = status; // 1 = up (เสียบสายแลนอยู่), 2 = down, 6 = notPresent
             if (name && (!cur.name || cur.name.startsWith('Port '))) {
               cur.name = name;
+            }
+            if (descr && !cur.descr) {
+              cur.descr = descr;
             }
             if (alias && !cur.alias) {
               cur.alias = alias;
@@ -177,11 +146,22 @@ export function InterfacesPanel({ device, timeRange }) {
         applyCounter(resInDisc, 'inDiscards');
         applyCounter(resOutDisc, 'outDiscards');
 
-        const ifList = Array.from(ifMap.values()).map(item => ({
-          ...item,
-          isPhysical: isPhysicalInterface(item.name, item.alias),
-          isConnected: item.status === 1,
-        })).sort((a, b) => {
+        const ifList = Array.from(ifMap.values()).map(item => {
+          const classification = classifyInterface({
+            ifIndex: item.index,
+            name: item.name,
+            descr: item.descr,
+            alias: item.alias,
+            status: item.status,
+          });
+          return {
+            ...item,
+            isPhysical: classification.isPhysical,
+            category: classification.category,
+            categoryLabel: classification.categoryLabel,
+            isConnected: item.status === 1,
+          };
+        }).sort((a, b) => {
           // Sort order: Physical first, then Connected (Up) first, then Natural Alphanumeric
           if (a.isPhysical && !b.isPhysical) return -1;
           if (!a.isPhysical && b.isPhysical) return 1;
@@ -254,6 +234,8 @@ export function InterfacesPanel({ device, timeRange }) {
     const fetchTraffic = async () => {
       try {
         const cleanIp = (device.ip || '').trim().replace(/:\d+$/, '');
+        const instRegex = buildPromQLInstanceRegex(cleanIp);
+        if (!instRegex) return;
         const end = Math.floor(Date.now() / 1000);
         
         let start = end - 3600;
@@ -268,11 +250,11 @@ export function InterfacesPanel({ device, timeRange }) {
 
         // Query IN (HC first, fallback to standard)
         // Rate is octets/sec * 8 = bits/sec.
-        const queryIn = `(rate(ifHCInOctets{instance=~".*${cleanIp}.*", ifIndex="${selectedIfIndex}"}[5m]) or rate(ifInOctets{instance=~".*${cleanIp}.*", ifIndex="${selectedIfIndex}"}[5m])) * 8`;
+        const queryIn = `(rate(ifHCInOctets{instance=~"${instRegex}", ifIndex="${selectedIfIndex}"}[5m]) or rate(ifInOctets{instance=~"${instRegex}", ifIndex="${selectedIfIndex}"}[5m])) * 8`;
         const resIn = await promClient.rangeQuery(queryIn, start, end, step);
 
         // Query OUT
-        const queryOut = `(rate(ifHCOutOctets{instance=~".*${cleanIp}.*", ifIndex="${selectedIfIndex}"}[5m]) or rate(ifOutOctets{instance=~".*${cleanIp}.*", ifIndex="${selectedIfIndex}"}[5m])) * 8`;
+        const queryOut = `(rate(ifHCOutOctets{instance=~"${instRegex}", ifIndex="${selectedIfIndex}"}[5m]) or rate(ifOutOctets{instance=~"${instRegex}", ifIndex="${selectedIfIndex}"}[5m])) * 8`;
         const resOut = await promClient.rangeQuery(queryOut, start, end, step);
 
         if (!isMounted) return;
@@ -496,11 +478,11 @@ export function InterfacesPanel({ device, timeRange }) {
               <option value="">-- ไม่พบพอร์ตที่กำลังเชื่อมต่อสายแลนอยู่ --</option>
             ) : (
               displayedInterfaces.map(i => {
-                const statusIndicator = i.status === 1 ? '🟢' : '🔴';
-                const statusText = i.status === 1 ? 'UP' : 'DOWN';
+                const statusIndicator = i.status === 1 ? '🟢' : (i.status === 6 ? '⚪' : '🔴');
+                const statusText = i.status === 1 ? 'UP' : (i.status === 6 ? 'NOT PRESENT' : 'DOWN');
                 const alias = i.alias ? ` (${i.alias})` : '';
                 const speed = i.speed ? ` · ${i.speed}` : '';
-                const typeTag = !i.isPhysical ? ' [Virtual/VLAN]' : '';
+                const typeTag = !i.isPhysical ? ` [${i.categoryLabel || 'Virtual'}]` : '';
                 const totalErr = (i.inErrors || 0) + (i.outErrors || 0);
                 const errTag = totalErr > 0 ? ` ⚠ Err:${totalErr}` : '';
                 return (
@@ -546,11 +528,15 @@ export function InterfacesPanel({ device, timeRange }) {
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                 {selectedIf.status === 1 ? (
                   <span style={{ color: 'var(--green)', fontWeight: 600 }}>🟢 เสียบสายแลนใช้งานอยู่ (Link UP)</span>
+                ) : selectedIf.status === 6 ? (
+                  <span style={{ color: 'var(--text-muted)' }}>⚪ ไม่พบพอร์ต/โมดูลในเครื่อง (Not Present)</span>
                 ) : (
                   <span style={{ color: 'var(--red)' }}>🔴 ไม่ได้เสียบสายแลน (Link DOWN)</span>
                 )}
                 {selectedIf.speed && <span> · ความเร็วพอร์ต: <strong>{selectedIf.speed}</strong></span>}
-                {!selectedIf.isPhysical && <span style={{ color: '#c084fc' }}> · [VLAN/Virtual Interface]</span>}
+                {!selectedIf.isPhysical && (
+                  <span style={{ color: '#c084fc' }}> · [{selectedIf.categoryLabel || 'Virtual'} Interface]</span>
+                )}
               </div>
             </div>
           </div>
