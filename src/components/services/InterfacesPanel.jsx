@@ -3,7 +3,7 @@ import { Line } from 'react-chartjs-2';
 import { Loader2, Activity, Network, Cable, Filter, CheckCircle2, AlertCircle, ArrowDownLeft, ArrowUpRight, AlertTriangle } from 'lucide-react';
 import { PrometheusClient } from '../../services/prometheusService';
 import { formatTrafficRate, formatLinkSpeedMbps, formatPackets } from '../../utils/trafficFormat';
-import { buildPromQLInstanceRegex, classifyInterface } from '../../utils/interfaceClassifier';
+import { buildPromQLInstanceRegex, classifyInterface, formatInterfaceDisplayName } from '../../utils/interfaceClassifier';
 
 const promClient = new PrometheusClient();
 
@@ -154,8 +154,24 @@ export function InterfacesPanel({ device, timeRange }) {
             alias: item.alias,
             status: item.status,
           });
+          const displayName = formatInterfaceDisplayName({
+            name: item.name,
+            descr: item.descr,
+            category: classification.category,
+            ifIndex: item.index,
+          });
+          const rawAlias = String(item.alias || '').trim();
+          const cleanAlias =
+            rawAlias &&
+            rawAlias.toLowerCase() !== String(item.name || '').trim().toLowerCase() &&
+            rawAlias.toLowerCase() !== displayName.toLowerCase()
+              ? rawAlias
+              : '';
           return {
             ...item,
+            rawName: item.name,
+            name: displayName,
+            alias: cleanAlias,
             isPhysical: classification.isPhysical,
             category: classification.category,
             categoryLabel: classification.categoryLabel,

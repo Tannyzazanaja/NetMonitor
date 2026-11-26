@@ -11,7 +11,13 @@ const { pathToFileURL } = require('url');
   const classifierUrl = pathToFileURL(path.resolve(__dirname, '../src/utils/interfaceClassifier.js')).href;
   const topologyUrl = pathToFileURL(path.resolve(__dirname, '../src/services/topologyEngine.js')).href;
 
-  const { buildExactInstanceRegex, buildPromQLInstanceRegex, classifyInterface, isPhysicalInterface } = await import(classifierUrl);
+  const {
+    buildExactInstanceRegex,
+    buildPromQLInstanceRegex,
+    classifyInterface,
+    formatInterfaceDisplayName,
+    isPhysicalInterface,
+  } = await import(classifierUrl);
   const { isPhysicalPort } = await import(topologyUrl);
 
   let passed = 0;
@@ -143,6 +149,36 @@ const { pathToFileURL } = require('url');
     assert.strictEqual(isPhysicalPort('TRK1'), false);
     assert.strictEqual(isPhysicalPort('loopback1'), false);
     assert.strictEqual(isPhysicalPort('VLAN120'), false);
+  });
+
+  test('8. formatInterfaceDisplayName produces clean human-readable names across all vendors', () => {
+    // HP/Aruba bare numeric physical port -> "Port X"
+    assert.strictEqual(formatInterfaceDisplayName({ name: '1', category: 'physical', ifIndex: '1' }), 'Port 1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: '28', category: 'physical', ifIndex: '28' }), 'Port 28');
+    // Cisco SMB bare numeric VLAN -> "VLAN X"
+    assert.strictEqual(formatInterfaceDisplayName({ name: '1', category: 'vlan', ifIndex: '100000' }), 'VLAN 1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: '130', category: 'vlan', ifIndex: '100129' }), 'VLAN 130');
+    // Cisco SMB lowercase prefixes -> standard Cisco capitalization
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'gi1', descr: 'GigabitEthernet1', category: 'physical' }), 'Gi1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'gi1/0/1', category: 'physical' }), 'Gi1/0/1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'te1/0/1', category: 'physical' }), 'Te1/0/1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'GigabitEthernet1', category: 'physical' }), 'Gi1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'TenGigabitEthernet1', category: 'physical' }), 'Te1');
+    // Cisco Catalyst VLAN & ports
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'Vl109', category: 'vlan' }), 'VLAN 109');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'VLAN-1', category: 'vlan' }), 'VLAN 1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'VLAN120', category: 'vlan' }), 'VLAN 120');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'Gi1/0/1', category: 'physical' }), 'Gi1/0/1');
+    // Ruckus ICX
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'ethernet1/1/1', category: 'physical' }), 'Ethernet 1/1/1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'ethernet1/3/1', category: 'physical' }), 'Ethernet 1/3/1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'management', category: 'management' }), 'Management');
+    // Virtuals
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'loopback1', category: 'loopback' }), 'Loopback 1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'lo0', category: 'loopback' }), 'Loopback 0');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'tunnel1', category: 'tunnel' }), 'Tunnel 1');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'bluetooth 0', category: 'virtual' }), 'Bluetooth 0');
+    assert.strictEqual(formatInterfaceDisplayName({ name: 'Trk24', category: 'port_channel' }), 'TRK24');
   });
 
   console.log('\n====================================================');

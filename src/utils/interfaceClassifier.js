@@ -150,6 +150,95 @@ export function classifyInterface({
 }
 
 /**
+ * Format raw SNMP ifName / ifDescr into a clean, consistent human-readable port label.
+ *
+ * Examples:
+ * - HP/Aruba bare numeric physical port "1"          -> "Port 1"
+ * - Cisco SMB bare numeric VLAN "130" (category vlan)-> "VLAN 130"
+ * - Cisco SMB "gi1", "gi1/0/1", "te1/0/1"            -> "Gi1", "Gi1/0/1", "Te1/0/1"
+ * - Cisco Catalyst "Gi1/0/1", "Vl109", "Po1"         -> "Gi1/0/1", "VLAN 109", "Po1"
+ * - Ruckus ICX "ethernet1/1/1", "management"         -> "Ethernet 1/1/1", "Management"
+ * - Virtuals "loopback1", "lo0", "tunnel1"           -> "Loopback 1", "Loopback 0", "Tunnel 1"
+ */
+export function formatInterfaceDisplayName({
+  name = '',
+  descr = '',
+  category = 'physical',
+  ifIndex = '',
+} = {}) {
+  const raw = String(name || descr || (ifIndex ? `Port ${ifIndex}` : '')).trim();
+  if (!raw) return 'Unknown Port';
+
+  // 1. Bare numeric names: distinguish HP/Aruba physical ports vs Cisco SMB numeric VLANs
+  if (/^\d+$/.test(raw)) {
+    return category === 'vlan' ? `VLAN ${raw}` : `Port ${raw}`;
+  }
+
+  // 2. Cisco/HP VLAN shorthands: Vl1, VLAN120, VLAN-1 -> "VLAN 1", "VLAN 120"
+  const vlanMatch = raw.match(/^(?:vlan[-_\s]?|vl)(\d+)$/i);
+  if (vlanMatch) {
+    return `VLAN ${vlanMatch[1]}`;
+  }
+
+  // 3. Cisco standard interface prefix normalization (gi1 -> Gi1, te1/0/1 -> Te1/0/1, twe1/1/1 -> Twe1/1/1, etc.)
+  const ciscoShortMatch = raw.match(/^(gi|fa|te|twe|fo|hu|po|nu|bl|ap)(\d[\d/]*)$/i);
+  if (ciscoShortMatch) {
+    const prefixMap = {
+      gi: 'Gi',
+      fa: 'Fa',
+      te: 'Te',
+      twe: 'Twe',
+      fo: 'Fo',
+      hu: 'Hu',
+      po: 'Po',
+      nu: 'Nu',
+      bl: 'Bl',
+      ap: 'Ap',
+    };
+    const prefix = prefixMap[ciscoShortMatch[1].toLowerCase()] || ciscoShortMatch[1];
+    return `${prefix}${ciscoShortMatch[2]}`;
+  }
+
+  // 4. Full Cisco/SMB names like GigabitEthernet1 -> Gi1, TenGigabitEthernet1 -> Te1
+  const fullEthMatch = raw.match(/^(gigabitethernet|tengigabitethernet|twentyfivegige|fortygigabitethernet|hundredgige|fastethernet)(\d[\d/]*)$/i);
+  if (fullEthMatch) {
+    const fullMap = {
+      gigabitethernet: 'Gi',
+      tengigabitethernet: 'Te',
+      twentyfivegige: 'Twe',
+      fortygigabitethernet: 'Fo',
+      hundredgige: 'Hu',
+      fastethernet: 'Fa',
+    };
+    return `${fullMap[fullEthMatch[1].toLowerCase()]}${fullEthMatch[2]}`;
+  }
+
+  // 5. Ruckus ICX "ethernet1/1/1" -> "Ethernet 1/1/1"
+  const ruckusMatch = raw.match(/^ethernet\s*(\d+(?:\/\d+)*)$/i);
+  if (ruckusMatch) {
+    return `Ethernet ${ruckusMatch[1]}`;
+  }
+
+  // 6. Common virtual / management names
+  const loMatch = raw.match(/^(?:loopback|lo)\s*(\d+)$/i);
+  if (loMatch) return `Loopback ${loMatch[1]}`;
+
+  const tunMatch = raw.match(/^(?:tunnel|tu)\s*(\d+)$/i);
+  if (tunMatch) return `Tunnel ${tunMatch[1]}`;
+
+  const btMatch = raw.match(/^bluetooth\s*(\d[\d/]*)$/i);
+  if (btMatch) return `Bluetooth ${btMatch[1]}`;
+
+  const trkMatch = raw.match(/^trk(\d+)$/i);
+  if (trkMatch) return `TRK${trkMatch[1]}`;
+
+  if (/^management$/i.test(raw)) return 'Management';
+  if (/^stack-port$/i.test(raw)) return 'Stack-Port';
+
+  return raw;
+}
+
+/**
  * Convenience boolean wrapper for checking whether an interface is a physical front-panel switch port.
  */
 export function isPhysicalInterface(name = '', alias = '', descr = '', ifIndex = '', status = 0) {
