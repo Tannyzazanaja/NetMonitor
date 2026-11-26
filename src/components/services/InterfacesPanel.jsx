@@ -496,14 +496,12 @@ export function InterfacesPanel({ device, timeRange }) {
               displayedInterfaces.map(i => {
                 const statusIndicator = i.status === 1 ? '🟢' : (i.status === 6 ? '⚪' : '🔴');
                 const statusText = i.status === 1 ? 'UP' : (i.status === 6 ? 'NOT PRESENT' : 'DOWN');
-                const alias = i.alias ? ` (${i.alias})` : '';
-                const speed = i.speed ? ` · ${i.speed}` : '';
+                const alias = i.alias ? ` — ${i.alias}` : '';
+                const speed = i.speed ? ` (${i.speed})` : '';
                 const typeTag = !i.isPhysical ? ` [${i.categoryLabel || 'Virtual'}]` : '';
-                const totalErr = (i.inErrors || 0) + (i.outErrors || 0);
-                const errTag = totalErr > 0 ? ` ⚠ Err:${totalErr}` : '';
                 return (
                   <option key={i.index} value={i.index}>
-                    {statusIndicator} {i.name}{alias} · [{statusText}{speed}]{typeTag}{errTag}
+                    {statusIndicator} {i.name}{alias} · {statusText}{speed}{typeTag}
                   </option>
                 );
               })
