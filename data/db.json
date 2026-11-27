@@ -3,7 +3,23 @@
     {
       "ip": "10.10.10.1",
       "name": "Core-Editor-Device",
-      "community": "public"
+      "hasCustomCommunity": false,
+      "community": ""
+    },
+    {
+      "ip": "192.168.99.10",
+      "name": "QA-Switch-01",
+      "type": "l2switch",
+      "category": "endpoint",
+      "siteId": "",
+      "location": "Rack-B2",
+      "hasCustomCommunity": false,
+      "module": "if_mib",
+      "vendor": "Cisco",
+      "model": "L2 Switch",
+      "os": "Cisco IOS",
+      "updatedAt": "2026-11-27T09:48:50.168Z",
+      "community": ""
     }
   ],
   "settings": {
@@ -11,31 +27,147 @@
     "grafanaUrl": "http://localhost:3000",
     "snmpJob": "snmp",
     "blackboxJob": "blackbox-icmp",
-    "refreshInterval": 10,
-    "orgName": "Enterprise Network Monitoring Platform",
+    "refreshInterval": 15,
+    "orgName": "QA Test NOC",
     "wanInterface": "auto",
     "defaultCommunity": "public",
     "defaultModule": "if_mib",
     "defaultDiscoveryCidr": "192.168.1.0/24",
-    "emergencyUsername": "emergency",
-    "isConfigured": false,
-    "emergencyPasswordHash": "2b22c562351f9175e6c25a25b1bf3992d4bcecb46b7bb7bc511b232cde179d797a5a93a92290913c8ebc8ca13b608b76459d9743eee076f814ce6524fe768471",
-    "emergencyPasswordSalt": "62bb0dc34b1bb297b3f9c8095cc8482d",
-    "emergencyPassword": "emergency@netmon"
+    "emergencyUsername": "admin",
+    "isConfigured": true,
+    "emergencyPasswordHash": "fdbe3c7584b757bf51dbfeb1a5e6e7a040e8df81218a554a361d5ea5c61c412d03ff885f9bb8ebac3003258a90bc1601cb83e38d98e4efef171b5834ebb508c4",
+    "emergencyPasswordSalt": "b8e22a7a97cd98e0ee78db232be28e58",
+    "lineChannelToken": "",
+    "lineTargetId": ""
   },
-  "topologyPositions": {},
-  "deletedIps": [],
-  "updatedAt": "2026-11-06T10:00:53.304Z",
+  "topologyPositions": {
+    "10.10.10.1": {
+      "x": 620,
+      "y": 100,
+      "isStandalone": true
+    },
+    "192.168.99.10": {
+      "x": 760,
+      "y": 100,
+      "isStandalone": true
+    }
+  },
+  "deletedIps": [
+    "192.168.99.20"
+  ],
+  "updatedAt": "2026-11-27T09:56:00.118Z",
   "topology": {
-    "nodes": [],
+    "nodes": [
+      {
+        "id": "10.10.10.1",
+        "ip": "10.10.10.1",
+        "name": "Core-Editor-Device",
+        "label": "Core-Editor-Device",
+        "nodeType": "L3 Switch",
+        "type": "l3switch",
+        "vendor": "Cisco",
+        "model": "Catalyst L3",
+        "os": "Cisco IOS-XE / NX-OS",
+        "tier": 1,
+        "icon": "👑",
+        "color": "#f59e0b",
+        "health": "Gray",
+        "status": "Offline",
+        "healthLabel": "Offline (Unreachable)",
+        "isCore": true,
+        "isFirewall": false,
+        "roleBadge": "L3 Switch",
+        "hop": 99,
+        "linkCount": 0,
+        "isStandalone": true
+      },
+      {
+        "id": "192.168.99.10",
+        "ip": "192.168.99.10",
+        "name": "QA-Switch-01",
+        "label": "QA-Switch-01",
+        "nodeType": "L2 Switch",
+        "type": "l2switch",
+        "vendor": "Cisco",
+        "model": "L2 Switch",
+        "os": "Cisco IOS",
+        "tier": 3,
+        "icon": "🔀",
+        "color": "#00d4ff",
+        "health": "Gray",
+        "status": "Offline",
+        "healthLabel": "Offline (Unreachable)",
+        "isCore": false,
+        "isFirewall": false,
+        "roleBadge": "L2 Switch",
+        "hop": 99,
+        "linkCount": 0,
+        "isStandalone": true
+      }
+    ],
     "edges": [],
-    "positions": {},
+    "positions": {
+      "10.10.10.1": {
+        "x": 620,
+        "y": 100,
+        "isStandalone": true
+      },
+      "192.168.99.10": {
+        "x": 760,
+        "y": 100,
+        "isStandalone": true
+      }
+    },
     "metadata": {
-      "lastDiscovered": null,
+      "lastDiscovered": "2026-11-27T09:51:11.197Z",
       "algorithm": "semi-automatic",
       "layoutType": "hierarchical",
-      "nodeCount": 0,
-      "edgeCount": 0
+      "nodeCount": 2,
+      "edgeCount": 0,
+      "stats": {
+        "totalDevices": 2,
+        "discoveredEdges": 0,
+        "cdpNeighbors": 0,
+        "lldpNeighbors": 0,
+        "vendorBreakdown": {
+          "Cisco": 2
+        },
+        "nodeTypeBreakdown": {
+          "L3 Switch": 1,
+          "L2 Switch": 1
+        }
+      },
+      "lastUpdated": "2026-11-27T09:51:11.209Z"
     }
+  },
+  "sites": [],
+  "alert_rules": {
+    "offlineEnabled": true,
+    "offlineTimeout": 10,
+    "offlineSeverity": "critical",
+    "latencyEnabled": true,
+    "latencyThreshold": 150,
+    "latencyCriticalThreshold": 300,
+    "rebootEnabled": true,
+    "rebootWindowMinutes": 10,
+    "rebootSeverity": "warning",
+    "cpuEnabled": true,
+    "cpuThreshold": 85,
+    "cpuCriticalThreshold": 90,
+    "memoryEnabled": true,
+    "memoryThreshold": 85,
+    "memoryCriticalThreshold": 95,
+    "poeEnabled": true,
+    "poeEvalMode": "both",
+    "poeThreshold": 80,
+    "poeCriticalThreshold": 90,
+    "tempEnabled": true,
+    "tempThreshold": 65,
+    "tempCriticalThreshold": 75,
+    "hardwareEnabled": true,
+    "psuEnabled": true,
+    "fanEnabled": true,
+    "soundCriticalEnabled": true,
+    "soundWarningEnabled": true
   }
 }
