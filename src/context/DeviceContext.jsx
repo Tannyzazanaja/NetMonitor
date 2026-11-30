@@ -6,6 +6,7 @@ import {
   normalizeSite,
   resolveDeviceSiteId,
   getSiteMetaForDevice,
+  resolveDeviceCategory,
 } from '../services/siteUtils';
 import { useSettings } from './SettingsContext';
 import { useToast } from './ToastContext';
@@ -289,12 +290,18 @@ export function DeviceProvider({ children }) {
           raw: `${d.name} ${d.type} ${d.vendor || ''}`,
         });
 
+        const normalizedCategory = resolveDeviceCategory({
+          ...d,
+          ...profile,
+          type: d.type || profile.type,
+        });
+
         return {
           ...d,
           ...profile,
           siteId: resolveDeviceSiteId(d, sites),
           siteMeta: getSiteMetaForDevice(d, sites),
-          category: d.category || profile.category,
+          category: normalizedCategory,
           vendor: d.vendor || profile.vendor,
           model: d.model || profile.model || d.os || '',
           os: d.os || profile.os,
@@ -306,7 +313,7 @@ export function DeviceProvider({ children }) {
           sysName: stats.sysName || d.name,
           isCore: profile.isCore,
           isFirewall: profile.isFirewall,
-          isNetwork: profile.isNetwork,
+          isNetwork: normalizedCategory === 'network',
           cpu: stats.cpu,
           memory: stats.memory,
           uptime: stats.uptime,
@@ -427,12 +434,12 @@ export function DeviceProvider({ children }) {
       resolvedHasCustom = true;
     }
 
+    const resolvedType = deviceInput.type || profile.type;
     const newDevice = {
       ip,
       name: deviceInput.name || ip,
-      type: deviceInput.type || profile.type,
-      category: ['switch', 'coreswitch', 'distswitch', 'firewall', 'router', 'ap'].includes(deviceInput.type || profile.type)
-        ? 'network' : (deviceInput.type === 'server' ? 'server' : 'endpoint'),
+      type: resolvedType,
+      category: resolveDeviceCategory({ ...profile, ...deviceInput, type: resolvedType }),
       siteId: cleanSiteId,
       location: deviceInput.location || '',
       community: resolvedCommunity,
@@ -499,12 +506,12 @@ export function DeviceProvider({ children }) {
         ? String(deviceInput.community).trim()
         : '';
       const hasCustomComm = Boolean(rawComm && rawComm !== '***' && deviceInput.hasCustomCommunity !== false);
+      const resolvedType = deviceInput.type || profile.type;
       const newDevice = {
         ip,
         name: rawName,
-        type: deviceInput.type || profile.type,
-        category: ['switch', 'coreswitch', 'distswitch', 'firewall', 'router', 'ap'].includes(deviceInput.type || profile.type)
-          ? 'network' : (deviceInput.type === 'server' ? 'server' : 'endpoint'),
+        type: resolvedType,
+        category: resolveDeviceCategory({ ...profile, ...deviceInput, type: resolvedType }),
         siteId: cleanSiteId,
         location: deviceInput.location || '',
         community: hasCustomComm ? rawComm : '',

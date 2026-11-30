@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { StorageService, DEFAULT_SETTINGS } from '../services/storageService';
 import { PrometheusClient } from '../services/prometheusService';
-import { useToast } from './ToastContext';
+import { useAuth } from './AuthContext';
 
 const SettingsContext = createContext(null);
 
 export function SettingsProvider({ children }) {
+  const { isAuthenticated } = useAuth();
   const [settings, setSettings] = useState(() => StorageService.getSettings());
   const [promClient, setPromClient] = useState(
     () => new PrometheusClient(settings.prometheusUrl || settings.proxyUrl || DEFAULT_SETTINGS.prometheusUrl)
@@ -13,7 +14,6 @@ export function SettingsProvider({ children }) {
   const [isConnected, setIsConnected] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [targetCount, setTargetCount] = useState(0);
-  const { showToast } = useToast();
 
   const updateSettings = useCallback(async (newSettings) => {
     const merged = { ...settings, ...newSettings };
@@ -46,6 +46,7 @@ export function SettingsProvider({ children }) {
   }, [promClient]);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     const syncSettingsFromServer = async () => {
       try {
         const data = await StorageService.loadServerState();
@@ -59,13 +60,14 @@ export function SettingsProvider({ children }) {
       }
     };
     syncSettingsFromServer();
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
+    if (!isAuthenticated) return undefined;
     checkConnection();
     const timer = setInterval(checkConnection, 30000);
     return () => clearInterval(timer);
-  }, [checkConnection]);
+  }, [checkConnection, isAuthenticated]);
 
   return (
     <SettingsContext.Provider

@@ -21,7 +21,7 @@ import {
 const AlertContext = createContext(null);
 
 export function AlertProvider({ children }) {
-  const { canEdit } = useAuth();
+  const { canEdit, user } = useAuth();
 
   // ── Active alerts from Backend (Source of Truth) ────────────
   const [backendAlerts, setBackendAlerts] = useState([]);
@@ -114,12 +114,12 @@ export function AlertProvider({ children }) {
 
   // ── Initial Data Load ───────────────────────────────────────
   useEffect(() => {
-    Promise.all([
-      fetchActiveAlerts(),
-      loadAlertHistory(),
-      loadAlertRules(),
-      loadAcknowledgedIds()
-    ]).then(([active, history, rules, ackIds]) => {
+    // Shared ViewOnly (TV Wallboard) only needs active alerts — skip restricted history/rules/ack endpoints (BUG-005)
+    const loaders = user?.isShared
+      ? [fetchActiveAlerts(), Promise.resolve(null), Promise.resolve(null), Promise.resolve(null)]
+      : [fetchActiveAlerts(), loadAlertHistory(), loadAlertRules(), loadAcknowledgedIds()];
+
+    Promise.all(loaders).then(([active, history, rules, ackIds]) => {
       if (Array.isArray(active) && active.length > 0) {
         handleIncomingAlerts(active);
       }
@@ -141,7 +141,7 @@ export function AlertProvider({ children }) {
     if (savedNotif && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       setNotificationsEnabled(true);
     }
-  }, [handleIncomingAlerts]);
+  }, [handleIncomingAlerts, user?.isShared]);
 
   // ── Stream Alerts via SSE with Auto-Reconnect (Exponential Backoff) ────────
   useEffect(() => {

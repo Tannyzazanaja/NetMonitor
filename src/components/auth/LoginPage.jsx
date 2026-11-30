@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Shield,
   Lock,
@@ -7,11 +7,8 @@ import {
   EyeOff,
   ArrowRight,
   Server,
-  Activity,
-  CheckCircle2,
   AlertCircle,
   RefreshCw,
-  Sparkles,
   BarChart3,
   AlertTriangle,
   KeyRound
@@ -29,8 +26,35 @@ export function LoginPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [isEmergencyMode, setIsEmergencyMode] = useState(false);
   const [suggestEmergency, setSuggestEmergency] = useState(false);
+  // Real backend Grafana health check (BUG-016: never hardcode "Online")
+  const [authHealth, setAuthHealth] = useState({ checked: false, online: false, status: 'Checking...', url: '' });
 
-  const grafanaServerUrl = settings.grafanaUrl || (typeof window !== 'undefined' ? `http://${window.location.hostname}:3000` : 'http://localhost:3000');
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data && data.grafana) {
+          setAuthHealth({
+            checked: true,
+            online: Boolean(data.grafana.online),
+            status: data.grafana.online ? 'Online' : 'Unreachable',
+            url: data.grafana.url || '',
+          });
+        } else {
+          setAuthHealth({ checked: true, online: false, status: 'Unreachable', url: '' });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAuthHealth({ checked: true, online: false, status: 'Unreachable', url: '' });
+        }
+      });
+    return () => { active = false; };
+  }, []);
+
+  const grafanaServerUrl = authHealth.url || settings.grafanaUrl || (typeof window !== 'undefined' ? `http://${window.location.hostname}:3000` : 'http://localhost:3000');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -55,24 +79,20 @@ export function LoginPage() {
     }
   };
 
-  const handleFillDemo = (u, p) => {
-    setUsername(u);
-    setPassword(p);
-    setErrorMessage('');
-  };
-
   return (
     <div
       style={{
         minHeight: '100vh',
-        width: '100vw',
+        width: '100%',
+        maxWidth: '100vw',
+        boxSizing: 'border-box',
         background: 'radial-gradient(ellipse at 50% 20%, #0c142b 0%, #050811 75%, #020408 100%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '24px 16px',
         position: 'relative',
-        overflow: 'hidden',
+        overflowX: 'hidden',
       }}
     >
       {/* Background Decorative Rings & Grid */}
@@ -107,6 +127,7 @@ export function LoginPage() {
         style={{
           width: '100%',
           maxWidth: 460,
+          boxSizing: 'border-box',
           background: 'rgba(10, 15, 30, 0.85)',
           backdropFilter: 'blur(20px)',
           borderRadius: 'var(--radius-lg)',
@@ -114,7 +135,7 @@ export function LoginPage() {
           boxShadow: isEmergencyMode
             ? '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 35px rgba(245, 158, 11, 0.25)'
             : '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(0, 212, 255, 0.12)',
-          padding: '36px 32px',
+          padding: '28px 24px',
           position: 'relative',
           zIndex: 10,
           display: 'flex',
@@ -147,9 +168,9 @@ export function LoginPage() {
             )}
           </div>
           <div>
-            <div style={{ fontFamily: 'var(--font-heading)', fontSize: 22, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '0.8px' }}>
+            <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 22, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '0.8px', margin: 0 }}>
               {isEmergencyMode ? 'EMERGENCY BREAK-GLASS' : 'NETMONITOR NOC PORTAL'}
-            </div>
+            </h1>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
               {isEmergencyMode ? 'ระบบเข้าสู่ระบบฉุกเฉินเมื่อ Grafana ไม่พร้อมใช้งาน' : 'Enterprise Telemetry & Topology Management System'}
             </div>
@@ -260,6 +281,10 @@ export function LoginPage() {
                   gap: 6,
                   cursor: 'pointer',
                   borderRadius: 6,
+                  whiteSpace: 'normal',
+                  textAlign: 'left',
+                  maxWidth: '100%',
+                  lineHeight: 1.4,
                 }}
               >
                 <KeyRound size={12} />
@@ -373,19 +398,46 @@ export function LoginPage() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8,
               fontSize: 11,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
-              <Server size={13} color={isEmergencyMode ? '#f59e0b' : 'var(--primary)'} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)', minWidth: 0, flexWrap: 'wrap' }}>
+              <Server size={13} style={{ flexShrink: 0 }} color={isEmergencyMode ? '#f59e0b' : 'var(--primary)'} />
               <span>{isEmergencyMode ? 'Local Auth Engine:' : 'Auth Server:'}</span>
-              <code style={{ color: isEmergencyMode ? '#fbbf24' : 'var(--cyan)', fontFamily: 'var(--font-mono)' }}>
+              <code style={{ color: isEmergencyMode ? '#fbbf24' : 'var(--cyan)', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
                 {isEmergencyMode ? 'NetMonitor Internal Engine' : grafanaServerUrl}
               </code>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: isEmergencyMode ? '#fbbf24' : 'var(--green)', fontWeight: 700 }}>
-              <span className={`status-dot ${isEmergencyMode ? 'warning' : 'online'}`}></span>
-              <span>{isEmergencyMode ? 'Local Ready' : 'Online'}</span>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                color: isEmergencyMode
+                  ? '#fbbf24'
+                  : !authHealth.checked
+                  ? 'var(--amber)'
+                  : authHealth.online
+                  ? 'var(--green)'
+                  : 'var(--red)',
+                fontWeight: 700,
+                flexShrink: 0,
+              }}
+            >
+              <span
+                className={`status-dot ${
+                  isEmergencyMode
+                    ? 'warning'
+                    : !authHealth.checked
+                    ? 'warning'
+                    : authHealth.online
+                    ? 'online'
+                    : 'offline'
+                }`}
+              ></span>
+              <span>{isEmergencyMode ? 'Local Ready' : authHealth.status}</span>
             </div>
           </div>
 
@@ -408,6 +460,9 @@ export function LoginPage() {
                   cursor: 'pointer',
                   textDecoration: 'underline',
                   padding: '4px 8px',
+                  whiteSpace: 'normal',
+                  maxWidth: '100%',
+                  lineHeight: 1.4,
                 }}
               >
                 ← กลับไปใช้ Grafana Single Sign-On (SSO) ปกติ
@@ -428,12 +483,17 @@ export function LoginPage() {
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 6,
                   textDecoration: 'underline',
                   padding: '4px 8px',
+                  whiteSpace: 'normal',
+                  textAlign: 'left',
+                  maxWidth: '100%',
+                  lineHeight: 1.4,
                 }}
               >
-                <AlertTriangle size={13} />
+                <AlertTriangle size={13} style={{ flexShrink: 0 }} />
                 <span>ไม่สามารถเข้าผ่าน Grafana ได้? เข้าสู่ระบบฉุกเฉิน (Emergency Break-Glass)</span>
               </button>
             )}

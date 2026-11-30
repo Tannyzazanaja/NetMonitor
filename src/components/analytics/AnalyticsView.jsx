@@ -433,10 +433,11 @@ export function AnalyticsView() {
       <div
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
           gap: 8,
           marginBottom: 18,
-          overflowX: 'auto',
-          paddingBottom: 6,
+          maxWidth: '100%',
+          paddingBottom: 8,
           borderBottom: '1px solid var(--border)'
         }}
       >
@@ -680,7 +681,7 @@ export function AnalyticsView() {
         </div>
 
         {/* Time Range Pills (Required: 1h, 6h, 24h, 7d, 30d, custom) */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', maxWidth: '100%' }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             ช่วงเวลา:
           </span>
@@ -688,6 +689,9 @@ export function AnalyticsView() {
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
+              gap: 2,
+              maxWidth: '100%',
               background: 'rgba(255, 255, 255, 0.04)',
               borderRadius: 'var(--radius-sm)',
               padding: 2,

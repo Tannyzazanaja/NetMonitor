@@ -12,6 +12,7 @@ import {
   Layers,
   Check,
   X,
+  FileCode2,
 } from 'lucide-react';
 import { useDevices } from '../../context/DeviceContext';
 import { useToast } from '../../context/ToastContext';
@@ -20,9 +21,9 @@ import { copyToClipboard } from '../../utils/clipboard';
 import { ScannerModal } from '../discovery/ScannerModal';
 import { AllSwitchesTab } from './AllSwitchesTab';
 import { SiteBadge } from './SiteBadge';
-import { UNASSIGNED_SITE_ID, isSwitchDevice } from '../../services/siteUtils';
+import { UNASSIGNED_SITE_ID, isSwitchDevice, resolveDeviceCategory } from '../../services/siteUtils';
 
-export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSiteSettings }) {
+export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenExportYaml, onOpenSiteSettings }) {
   const {
     filteredDevices,
     scopedDevices,
@@ -113,11 +114,25 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
     }
   };
 
+  // Mutually exclusive category counts: Network Infra + Servers + Endpoints === Total (BUG-LIVE-003)
+  const categoryCounts = useMemo(() => {
+    let network = 0;
+    let server = 0;
+    let endpoint = 0;
+    scopedDevices.forEach((d) => {
+      const cat = resolveDeviceCategory(d);
+      if (cat === 'network') network += 1;
+      else if (cat === 'server') server += 1;
+      else endpoint += 1;
+    });
+    return { network, server, endpoint };
+  }, [scopedDevices]);
+
   const categories = [
     { id: 'all', label: `ทั้งหมด (${scopedDevices.length})` },
-    { id: 'network', label: `Network Infra (${scopedDevices.filter(d => d.isNetwork).length})` },
-    { id: 'server', label: `Servers (${scopedDevices.filter(d => d.category === 'server').length})` },
-    { id: 'endpoint', label: `Endpoints (${scopedDevices.filter(d => d.category === 'endpoint').length})` },
+    { id: 'network', label: `Network Infra (${categoryCounts.network})` },
+    { id: 'server', label: `Servers (${categoryCounts.server})` },
+    { id: 'endpoint', label: `Endpoints (${categoryCounts.endpoint})` },
   ];
 
   return (
@@ -179,6 +194,18 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
                 <span>จัดการ Site (Settings)</span>
               </button>
             )}
+            {canEdit && onOpenExportYaml && (
+              <button
+                type="button"
+                onClick={onOpenExportYaml}
+                className="btn btn-secondary"
+                style={{ fontSize: 12, padding: '7px 14px' }}
+                title="ดูและส่งออกไฟล์ Prometheus Targets YAML"
+              >
+                <FileCode2 size={14} color="var(--cyan)" />
+                <span>Export YAML</span>
+              </button>
+            )}
             {canEdit && (
               <>
                 <button
@@ -196,14 +223,14 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
                   style={{ fontSize: 12, padding: '7px 16px' }}
                 >
                   <PlusCircle size={14} />
-                  <span>➕ เพิ่มอุปกรณ์ (Add Device)</span>
+                  <span>เพิ่มอุปกรณ์ (Add Device)</span>
                 </button>
               </>
             )}
           </div>
         </div>
 
-        {/* Sub-Tab Bar inside Device Manager (No Sidebar modification needed) */}
+        {/* Sub-Tab Bar inside Device Manager (Responsive wrap on 390px mobile — BUG-018) */}
         <div
           style={{
             display: 'flex',
@@ -212,15 +239,16 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
             flexWrap: 'wrap',
             paddingTop: 12,
             borderTop: '1px solid var(--border)',
+            maxWidth: '100%',
           }}
         >
           <button
             type="button"
             onClick={() => setActiveSubTab('inventory')}
             className={`btn ${activeSubTab === 'inventory' ? 'btn-primary' : 'btn-secondary'}`}
-            style={{ fontSize: 12, padding: '7px 16px' }}
+            style={{ fontSize: 12, padding: '7px 14px', whiteSpace: 'normal', maxWidth: '100%', textAlign: 'left' }}
           >
-            <Layers size={14} />
+            <Layers size={14} style={{ flexShrink: 0 }} />
             <span>รายการอุปกรณ์ทั้งหมด (Inventory)</span>
             <span
               style={{
@@ -230,6 +258,7 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
                 borderRadius: 999,
                 background: activeSubTab === 'inventory' ? 'rgba(6, 9, 19, 0.25)' : 'rgba(255, 255, 255, 0.08)',
                 marginLeft: 4,
+                flexShrink: 0,
               }}
             >
               {devices.length}
@@ -240,9 +269,9 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
             type="button"
             onClick={() => setActiveSubTab('all_switches')}
             className={`btn ${activeSubTab === 'all_switches' ? 'btn-primary' : 'btn-secondary'}`}
-            style={{ fontSize: 12, padding: '7px 16px' }}
+            style={{ fontSize: 12, padding: '7px 14px', whiteSpace: 'normal', maxWidth: '100%', textAlign: 'left' }}
           >
-            <Network size={14} />
+            <Network size={14} style={{ flexShrink: 0 }} />
             <span>รวม Switch ทุกโรงงาน (All Switches Overview)</span>
             <span
               style={{
@@ -257,6 +286,7 @@ export function DeviceManagerView({ onOpenAddDevice, onOpenEditDevice, onOpenSit
                   : 'rgba(16, 185, 129, 0.16)',
                 color: switchStats.offline > 0 ? '#fca5a5' : activeSubTab === 'all_switches' ? 'inherit' : 'var(--green)',
                 marginLeft: 4,
+                flexShrink: 0,
               }}
             >
               {switchStats.online}/{switchStats.total}

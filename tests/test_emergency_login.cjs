@@ -97,14 +97,17 @@ it('Supports custom emergency credentials configured in dbSettings', () => {
 // -----------------------------------------------------------------------------
 console.log('\n[2] Testing Settings Validation & Sanitization for Emergency Auth:');
 
-it('Validates clean emergency credentials', () => {
+it('Validates clean emergency credentials and stores PBKDF2 hash instead of plaintext (BUG-002)', () => {
   const res = validateSettings({
     emergencyUsername: 'backup_admin',
     emergencyPassword: 'secure_password_999'
   });
   assert.strictEqual(res.valid, true);
   assert.strictEqual(res.cleanSettings.emergencyUsername, 'backup_admin');
-  assert.strictEqual(res.cleanSettings.emergencyPassword, 'secure_password_999');
+  assert.strictEqual(res.cleanSettings.emergencyPassword, undefined, 'Plaintext emergencyPassword must never be persisted');
+  assert.ok(res.cleanSettings.emergencyPasswordHash && res.cleanSettings.emergencyPasswordHash.length === 128);
+  assert.ok(res.cleanSettings.emergencyPasswordSalt && res.cleanSettings.emergencyPasswordSalt.length >= 16);
+  assert.strictEqual(verifyEmergencyCredentials('backup_admin', 'secure_password_999', res.cleanSettings), true);
 });
 
 it('Rejects emergency password shorter than 6 characters', () => {

@@ -1,12 +1,15 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { HeartPulse, Activity, Server, Clock, Zap, Thermometer, Wind, AlertTriangle, Search, X, Network, Filter } from 'lucide-react';
 import { useDevices } from '../../context/DeviceContext';
+import { useAlerts } from '../../context/AlertContext';
 import { formatLatencyMs, formatTemperatureC, formatPowerWatts } from '../../utils/trafficFormat';
+import { isSwitchDevice, isDeviceWarning } from '../../services/siteUtils';
 
 import { PerformanceModal } from './PerformanceModal';
 
 export function ServicesView() {
   const { scopedDevices: devices } = useDevices();
+  const { alertRules } = useAlerts();
   const [now, setNow] = useState(Date.now());
   const [selectedDevice, setSelectedDevice] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,33 +37,12 @@ export function ServicesView() {
     return `${d}d ${h}h ${m}m`;
   };
 
-  const isSwitchDevice = (dev) => {
-    const type = (dev.type || '').toLowerCase();
-    const cat = (dev.category || '').toLowerCase();
-    const name = (dev.name || '').toLowerCase();
-    return dev.isCore || 
-           dev.isNetwork || 
-           type.includes('switch') || 
-           cat === 'network' || 
-           cat.includes('switch') || 
-           name.includes('-sw') || 
-           name.includes('switch');
-  };
-
   const switchCount = useMemo(() => devices.filter(isSwitchDevice).length, [devices]);
   const onlineCount = useMemo(() => devices.filter(d => d.status === 'online').length, [devices]);
   const offlineCount = useMemo(() => devices.filter(d => d.status === 'offline').length, [devices]);
   const warningCount = useMemo(() => {
-    return devices.filter(d => 
-      d.status === 'warning' || 
-      d.switchHealth === 'warning' || 
-      (d.cpu || 0) > 75 || 
-      (d.memory || 0) > 80 || 
-      (d.temp || 0) > 60 || 
-      d.rebootRecent || 
-      (d.latency > 100)
-    ).length;
-  }, [devices]);
+    return devices.filter(d => isDeviceWarning(d, alertRules)).length;
+  }, [devices, alertRules]);
 
   const filteredDevices = useMemo(() => {
     return devices.filter(dev => {
@@ -68,16 +50,7 @@ export function ServicesView() {
       if (activeTab === 'switch' && !isSwitchDevice(dev)) return false;
       if (activeTab === 'online' && dev.status !== 'online') return false;
       if (activeTab === 'offline' && dev.status === 'online') return false;
-      if (activeTab === 'warning') {
-        const isWarn = dev.status === 'warning' || 
-                       dev.switchHealth === 'warning' || 
-                       (dev.cpu || 0) > 75 || 
-                       (dev.memory || 0) > 80 || 
-                       (dev.temp || 0) > 60 || 
-                       dev.rebootRecent ||
-                       (dev.latency > 100);
-        if (!isWarn) return false;
-      }
+      if (activeTab === 'warning' && !isDeviceWarning(dev, alertRules)) return false;
 
       // 2. Search Filter
       if (searchQuery.trim()) {
@@ -93,7 +66,7 @@ export function ServicesView() {
 
       return true;
     });
-  }, [devices, activeTab, searchQuery]);
+  }, [devices, activeTab, searchQuery, alertRules]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

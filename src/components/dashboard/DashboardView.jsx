@@ -77,7 +77,8 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
 
   const handleCopyShareLink = useCallback(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const shareUrl = `${origin}/?share=readonly`;
+    const activeShareKey = String(settings?.dashboardShareKey || 'readonly').trim() || 'readonly';
+    const shareUrl = `${origin}/?share=${encodeURIComponent(activeShareKey)}`;
 
     const copyFallback = (text) => {
       try {
@@ -109,7 +110,7 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
     } else {
       copyFallback(shareUrl);
     }
-  }, [showToast]);
+  }, [showToast, settings?.dashboardShareKey]);
 
   const matrixPanelRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -175,13 +176,13 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
 
   const [deviceTrafficMap, setDeviceTrafficMap] = useState({});
 
-  // Realtime Overall Traffic state (Mbps)
+  // Realtime Overall Traffic state (Mbps) — null until real Prometheus telemetry arrives (BUG-008)
   const [trafficStats, setTrafficStats] = useState({
-    currentIn: 184.5,
-    currentOut: 62.8,
-    peakIn: 340.2,
-    peakOut: 145.0,
-    totalBandwidth: 247.3,
+    currentIn: null,
+    currentOut: null,
+    peakIn: null,
+    peakOut: null,
+    totalBandwidth: null,
   });
 
   // Dynamic Chart Time-series
@@ -322,12 +323,21 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
         es.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
-            const { resIn, resOut, resDevIn, resDevOut } = data;
+            const { status, resIn, resOut, resDevIn, resDevOut } = data;
 
             const inValues = resIn?.[0]?.values || [];
             const outValues = resOut?.[0]?.values || [];
 
-            if (inValues.length > 0 || outValues.length > 0) {
+            if (status === 'no_data' || (inValues.length === 0 && outValues.length === 0)) {
+              // Reset WAN traffic to null ("No Data") when Prometheus is offline or returns no data (BUG-008)
+              setTrafficStats({
+                currentIn: null,
+                currentOut: null,
+                peakIn: null,
+                peakOut: null,
+                totalBandwidth: null,
+              });
+            } else if (inValues.length > 0 || outValues.length > 0) {
               const baseValues = inValues.length > 0 ? inValues : outValues;
               const outMap = new Map((outValues || []).map(o => [o[0], parseFloat(o[1])]));
               const inMap = new Map((inValues || []).map(i => [i[0], parseFloat(i[1])]));
@@ -355,8 +365,8 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
                 setTrafficStats((prev) => ({
                   currentIn: actualIn,
                   currentOut: actualOut,
-                  peakIn: Math.max(prev.peakIn || 0, actualIn),
-                  peakOut: Math.max(prev.peakOut || 0, actualOut),
+                  peakIn: Math.max(prev.peakIn ?? 0, actualIn),
+                  peakOut: Math.max(prev.peakOut ?? 0, actualOut),
                   totalBandwidth: parseFloat((actualIn + actualOut).toFixed(2)),
                 }));
               }
@@ -547,33 +557,20 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
     },
   };
 
-  // Top Talkers Data Calculation
+  // Top Talkers Data Calculation (strictly real telemetry — never fabricate fake traffic when Prometheus is offline)
   const topTalkerDevices = useMemo(() => {
     if (devices.length === 0) return [];
+    const totalBw = typeof trafficStats.totalBandwidth === 'number' && !isNaN(trafficStats.totalBandwidth)
+      ? trafficStats.totalBandwidth
+      : null;
 
-    const items = devices.map((d, idx) => {
+    const items = devices.map((d) => {
       const real = deviceTrafficMap[d.ip];
-      let inMbps = real?.inMbps || 0;
-      let outMbps = real?.outMbps || 0;
-
-      // Realistic weighted distribution if live Prometheus counters are low or not yet polled
-      if (inMbps === 0 && outMbps === 0) {
-        let weight = 0.05;
-        if (d.isCore || d.type === 'coreswitch') weight = 0.36;
-        else if (d.isFirewall || d.type === 'firewall' || d.type === 'router') weight = 0.26;
-        else if (d.type === 'distswitch') weight = 0.16;
-        else if (d.type === 'switch') weight = 0.10;
-        else if (d.type === 'ap' || d.type === 'phone') weight = 0.04;
-
-        const jitter = 0.9 + ((idx * 7) % 20) / 100;
-        const totalShare = Math.max(trafficStats.totalBandwidth * weight * jitter, 0.5);
-        inMbps = parseFloat((totalShare * 0.72).toFixed(1));
-        outMbps = parseFloat((totalShare * 0.28).toFixed(1));
-      }
-
-      const totalMbps = parseFloat((inMbps + outMbps).toFixed(1));
-      const sharePercent = trafficStats.totalBandwidth > 0
-        ? parseFloat(((totalMbps / trafficStats.totalBandwidth) * 100).toFixed(1))
+      const inMbps = real?.inMbps || 0;
+      const outMbps = real?.outMbps || 0;
+      const totalMbps = parseFloat((inMbps + outMbps).toFixed(2));
+      const sharePercent = totalBw && totalBw > 0
+        ? parseFloat(((totalMbps / totalBw) * 100).toFixed(1))
         : 0;
 
       return {
@@ -590,9 +587,9 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
   }, [devices, deviceTrafficMap, trafficStats.totalBandwidth]);
 
   const topLeader = topTalkerDevices[0] || null;
-  const avgThroughput = devices.length > 0
-    ? (trafficStats.totalBandwidth / devices.length).toFixed(1)
-    : 0;
+  const avgThroughput = devices.length > 0 && trafficStats.totalBandwidth !== null
+    ? Number((trafficStats.totalBandwidth / devices.length).toFixed(2))
+    : null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -1614,15 +1611,17 @@ export function DashboardView({ onSelectTab, onOpenAddDevice, onOpenEditDevice }
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', flexWrap: 'wrap', gap: 4 }}>
             <span>Traffic In/Out Ratio:</span>
             <strong style={{ color: 'var(--cyan)' }}>
-              {((trafficStats.currentIn / (trafficStats.totalBandwidth || 1)) * 100).toFixed(0)}% In / {((trafficStats.currentOut / (trafficStats.totalBandwidth || 1)) * 100).toFixed(0)}% Out
+              {trafficStats.totalBandwidth === null
+                ? 'No Data'
+                : `${((trafficStats.currentIn / (trafficStats.totalBandwidth || 1)) * 100).toFixed(0)}% In / ${((trafficStats.currentOut / (trafficStats.totalBandwidth || 1)) * 100).toFixed(0)}% Out`}
             </strong>
           </div>
           {/* Progress bar */}
-          <div style={{ width: '100%', height: 6, borderRadius: 9999, background: 'rgba(168, 85, 247, 0.4)', overflow: 'hidden', marginTop: 4 }}>
+          <div style={{ width: '100%', height: 6, borderRadius: 9999, background: trafficStats.totalBandwidth === null ? 'rgba(148, 163, 184, 0.2)' : 'rgba(168, 85, 247, 0.4)', overflow: 'hidden', marginTop: 4 }}>
             <div
               style={{
                 height: '100%',
-                width: `${((trafficStats.currentIn / (trafficStats.totalBandwidth || 1)) * 100).toFixed(0)}%`,
+                width: trafficStats.totalBandwidth === null ? '0%' : `${((trafficStats.currentIn / (trafficStats.totalBandwidth || 1)) * 100).toFixed(0)}%`,
                 background: 'var(--primary)',
                 boxShadow: '0 0 8px var(--primary)',
                 transition: 'width 0.4s ease',

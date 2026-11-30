@@ -11,7 +11,8 @@ const {
   server,
   sessions,
   checkQueryRateLimit,
-  queryRateLimitMap
+  queryRateLimitMap,
+  MAX_QUERIES_PER_MINUTE
 } = require('../server/server.js');
 
 function makeRequest(url, options = {}) {
@@ -85,19 +86,20 @@ async function runTests() {
 
   // Section 1: Query Rate Limiter Unit Tests
   console.log('[1] Testing Query Rate Limiter:');
-  test('Allows queries up to 60 queries/min', () => {
+  const limit = MAX_QUERIES_PER_MINUTE || 240;
+  test(`Allows queries up to ${limit} queries/min`, () => {
     const testIp = '198.51.100.1';
     queryRateLimitMap.delete(testIp);
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < limit; i++) {
       const res = checkQueryRateLimit(testIp);
       assert.strictEqual(res.allowed, true, `Query ${i + 1} should be allowed`);
     }
   });
 
-  test('Blocks queries exceeding 60 queries/min with Retry-After', () => {
+  test(`Blocks queries exceeding ${limit} queries/min with Retry-After`, () => {
     const testIp = '198.51.100.1';
     const res = checkQueryRateLimit(testIp);
-    assert.strictEqual(res.allowed, false, '61st query should be blocked');
+    assert.strictEqual(res.allowed, false, `Query ${limit + 1} should be blocked`);
     assert.ok(res.retryAfter > 0, 'Must provide retryAfter duration');
   });
 

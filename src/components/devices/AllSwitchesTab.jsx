@@ -19,6 +19,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { useDevices } from '../../context/DeviceContext';
+import { useAlerts } from '../../context/AlertContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -29,6 +30,7 @@ import {
   UNASSIGNED_SITE_ID,
   UNASSIGNED_SITE_META,
   isSwitchDevice,
+  isDeviceWarning,
   formatUptimeTicks,
 } from '../../services/siteUtils';
 
@@ -65,22 +67,12 @@ function MetricBar({ value, unit = '%' }) {
   );
 }
 
-function isSwitchWarning(sw) {
-  return (
-    sw.status === 'warning' ||
-    sw.switchHealth === 'warning' ||
-    sw.switchHealth === 'critical' ||
-    (sw.cpu || 0) >= 80 ||
-    (sw.memory || 0) >= 85 ||
-    (sw.temp || 0) >= 65 ||
-    sw.rebootRecent
-  );
-}
-
 export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
   const { devices, sites, selectedSiteId } = useDevices();
+  const { alertRules } = useAlerts();
   const { canEdit } = useAuth();
   const { showToast } = useToast();
+  const isSwitchWarning = (sw) => isDeviceWarning(sw, alertRules);
 
   // Default to global selectedSiteId when user changes it, while still allowing local exploration
   const [siteFilter, setSiteFilter] = useState(selectedSiteId || 'all');
@@ -142,7 +134,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
     }
 
     return cards;
-  }, [allSwitches, sites]);
+  }, [allSwitches, sites, alertRules]);
 
   const totals = useMemo(() => {
     let online = 0;
@@ -158,7 +150,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
       }
     });
     return { total: allSwitches.length, online, warning, offline };
-  }, [allSwitches]);
+  }, [allSwitches, alertRules]);
 
   // Filtered and sorted switch list
   const visibleSwitches = useMemo(() => {
@@ -193,7 +185,7 @@ export function AllSwitchesTab({ onOpenEditDevice, onOpenAddDevice }) {
       if (rankDiff !== 0) return rankDiff;
       return (a.name || a.ip).localeCompare(b.name || b.ip);
     });
-  }, [allSwitches, siteFilter, statusFilter, searchQuery, sortBy]);
+  }, [allSwitches, siteFilter, statusFilter, searchQuery, sortBy, alertRules]);
 
   // Grouped switches by site
   const groupedSections = useMemo(() => {

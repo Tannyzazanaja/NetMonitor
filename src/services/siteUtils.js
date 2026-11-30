@@ -154,6 +154,49 @@ export function getSiteMetaForDevice(device, sites = []) {
 }
 
 /**
+ * Canonical Network Device Types (Single Source of Truth — BUG-LIVE-003)
+ */
+export const NETWORK_DEVICE_TYPES = [
+  'switch',
+  'l2switch',
+  'l3switch',
+  'accessswitch',
+  'coreswitch',
+  'distswitch',
+  'core',
+  'dist',
+  'firewall',
+  'router',
+  'ap',
+];
+
+/**
+ * Resolve mutually exclusive device category: 'network' | 'server' | 'endpoint'.
+ * Auto-corrects legacy db.json records where l2switch/l3switch/accessswitch were saved as 'endpoint'.
+ */
+export function resolveDeviceCategory(dev) {
+  if (!dev) return 'endpoint';
+  const t = String(dev.type || '').toLowerCase().trim();
+  const nt = String(dev.nodeType || '').toLowerCase().trim();
+  if (
+    NETWORK_DEVICE_TYPES.includes(t) ||
+    t.includes('switch') ||
+    t.includes('router') ||
+    t.includes('firewall') ||
+    nt.includes('switch') ||
+    dev.isNetwork === true ||
+    dev.isCore === true ||
+    dev.isFirewall === true
+  ) {
+    return 'network';
+  }
+  if (t === 'server' || t === 'nas' || t === 'storage' || String(dev.category || '').toLowerCase() === 'server') {
+    return 'server';
+  }
+  return 'endpoint';
+}
+
+/**
  * Identify whether a device is a Switch (L2, L3, Core, Dist, Access).
  */
 export function isSwitchDevice(dev) {
@@ -172,6 +215,29 @@ export function isSwitchDevice(dev) {
     dev.isCore === true ||
     /\b(sw|switch|core|dist)\b/.test(n) ||
     n.includes('-sw')
+  );
+}
+
+/**
+ * Single Source of Truth for device warning state across AllSwitchesTab & ServicesView (BUG-LIVE-004).
+ * Reads thresholds dynamically from AlertContext's alertRules when provided.
+ */
+export function isDeviceWarning(dev, alertRules = null) {
+  if (!dev || dev.status === 'offline') return false;
+  const cpuWarn = Number(alertRules?.cpuWarning ?? alertRules?.cpuThreshold ?? 80);
+  const memWarn = Number(alertRules?.memoryWarning ?? alertRules?.memoryThreshold ?? 85);
+  const tempWarn = Number(alertRules?.tempWarning ?? alertRules?.tempThreshold ?? 65);
+  const latencyWarn = Number(alertRules?.latencyWarning ?? alertRules?.latencyThreshold ?? 100);
+
+  return Boolean(
+    dev.status === 'warning' ||
+    dev.switchHealth === 'warning' ||
+    dev.switchHealth === 'critical' ||
+    (dev.cpu != null && Number(dev.cpu) >= cpuWarn) ||
+    (dev.memory != null && Number(dev.memory) >= memWarn) ||
+    (dev.temp != null && Number(dev.temp) >= tempWarn) ||
+    (dev.latency != null && Number(dev.latency) > latencyWarn) ||
+    dev.rebootRecent
   );
 }
 

@@ -449,16 +449,17 @@ async function runHttpSecurityTests() {
       assert.strictEqual(changePass.status, 403, 'Shared viewer cannot change emergency password');
     });
 
-    // 3.13 Shared Dashboard: GET with ?share=readonly allows read access without cookies, blocks writes
-    await asyncIt('GET with ?share=readonly allows read access without cookies, blocks writes', async () => {
+    // 3.13 Shared Dashboard (BUG-005 Hardening): GET with ?share=readonly without cookie MUST be rejected (401)
+    await asyncIt('GET with ?share=readonly without cookie is rejected with 401 (no virtual session bypass)', async () => {
       const readRes = await makeRequest(testPort, 'GET', '/api/storage?share=readonly');
-      assert.strictEqual(readRes.status, 200);
-      assert.strictEqual(readRes.data.ok, true);
-      assert.ok(Array.isArray(readRes.data.data.devices));
+      assert.strictEqual(readRes.status, 401);
 
-      // POST with ?share=readonly must be rejected
+      const leakSettings = await makeRequest(testPort, 'GET', '/api/storage/settings?share=readonly');
+      assert.strictEqual(leakSettings.status, 401);
+
+      // POST with ?share=readonly must also be rejected
       const writeRes = await makeRequest(testPort, 'POST', '/api/storage/devices?share=readonly', [{ ip: '10.99.99.99' }]);
-      assert.ok(writeRes.status === 401 || writeRes.status === 403);
+      assert.strictEqual(writeRes.status, 401);
     });
 
   } finally {

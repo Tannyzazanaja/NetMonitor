@@ -221,11 +221,12 @@ export function Navbar({ onMenuClick, isSidebarCollapsed, isPublicShared = false
                   fontSize: 12,
                   fontWeight: 700,
                   color: 'var(--text-primary)',
-                  maxWidth: 90,
+                  maxWidth: 180,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                 }}
+                title={user.isShared ? 'Public Viewer' : (user.name || user.login)}
               >
                 {user.isShared ? 'Public Viewer' : (user.name || user.login)}
               </div>

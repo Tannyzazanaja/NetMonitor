@@ -4,7 +4,7 @@
  * Strictly adheres to /api/v1/query_range and 5-minute TTL caching.
  */
 
-import { normalizeIp } from './prometheusService';
+import { normalizeIp } from './prometheusService.js';
 
 // In-Memory Client-Side Cache (5-Minute TTL)
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -75,8 +75,8 @@ export const ANALYTICS_MODULES = {
     color: '#3b82f6', // Blue
     gradientFrom: 'rgba(59, 130, 246, 0.4)',
     gradientTo: 'rgba(59, 130, 246, 0.0)',
-    // Blackbox ICMP probe duration in milliseconds
-    query: 'probe_duration_seconds * 1000'
+    // Blackbox ICMP probe duration in ms — filter strictly to successful probes so offline timeouts (~9,500 ms) never inflate RTT (BUG-LIVE-002)
+    query: '(probe_duration_seconds{job=~"blackbox.*"} * 1000) and (probe_success{job=~"blackbox.*"} == 1)'
   },
   packet_loss: {
     id: 'packet_loss',
@@ -340,6 +340,18 @@ export async function fetchAnalyticsData({
     try {
       const backendUrl = `/api/analytics/query_range?query=${encodeURIComponent(queryStr)}&start=${timeParams.start}&end=${timeParams.end}&step=${timeParams.step}${bypassCache ? '&bypassCache=true' : ''}`;
       const res = await fetch(backendUrl, { signal: AbortSignal.timeout(45000) });
+      if (res.status === 429) {
+        const retryHeader = res.headers.get('Retry-After');
+        let errJson = {};
+        try { errJson = await res.json(); } catch {}
+        const waitSec = errJson.retryAfter || retryHeader || '60';
+        return {
+          ok: false,
+          rateLimited: true,
+          retryAfter: Number(waitSec) || 60,
+          error: `คำขอดึงข้อมูลเกินขีดจำกัดชั่วคราว (HTTP 429) กรุณารอ ${waitSec} วินาทีแล้วลองใหม่อีกครั้ง`
+        };
+      }
       if (res.ok) {
         const json = await res.json();
         if (json.ok && Array.isArray(json.data) && json.data.length > 0) {

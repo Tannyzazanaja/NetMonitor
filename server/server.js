@@ -30,6 +30,18 @@ const { resolveDeviceModule, resolveAuthProfile } = require('./snmpMapper');
 const ping = require('ping');
 const snmp = require('net-snmp');
 const { createDatabaseBackup, validateBackupPayload, restoreDatabaseFromBackup } = require('./services/backup');
+const {
+  getClientIp,
+  isTrustedProxyAddress,
+  checkLoginRateLimit,
+  recordFailedLogin,
+  recordSuccessfulLogin,
+  loginAttemptsMap,
+  loginUserAttemptsMap,
+  checkQueryRateLimit,
+  queryRateLimitMap,
+  MAX_QUERIES_PER_MINUTE,
+} = require('./middleware/rateLimit');
 
 
 
@@ -111,11 +123,26 @@ function readDb() {
     if (fs.existsSync(DB_FILE)) {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw);
-      return {
+      const settings = parsed.settings || getDefaultData().settings;
+      let needsMigration = false;
+
+      // BUG-002 Auto-migration: convert legacy plaintext emergencyPassword to PBKDF2-SHA512 hash and scrub plaintext immediately
+      if (settings && typeof settings === 'object' && Object.prototype.hasOwnProperty.call(settings, 'emergencyPassword')) {
+        const rawPlain = typeof settings.emergencyPassword === 'string' ? settings.emergencyPassword.trim() : '';
+        if (rawPlain && (!settings.emergencyPasswordHash || !settings.emergencyPasswordSalt)) {
+          const salt = crypto.randomBytes(16).toString('hex');
+          settings.emergencyPasswordSalt = salt;
+          settings.emergencyPasswordHash = hashPassword(rawPlain, salt);
+        }
+        delete settings.emergencyPassword;
+        needsMigration = true;
+      }
+
+      const dbObj = {
         ...parsed, // Include any dynamic keys like alert_history, alert_rules, etc.
         devices: Array.isArray(parsed.devices) ? parsed.devices : [],
         sites: Array.isArray(parsed.sites) ? parsed.sites : [],
-        settings: parsed.settings || getDefaultData().settings,
+        settings,
         topology: parsed.topology || {
           nodes: [],
           edges: [],
@@ -126,6 +153,13 @@ function readDb() {
         deletedIps: Array.isArray(parsed.deletedIps) ? parsed.deletedIps : [],
         updatedAt: parsed.updatedAt || new Date().toISOString(),
       };
+
+      if (needsMigration) {
+        console.log('[Server] Auto-migrated legacy plaintext emergencyPassword to PBKDF2-SHA512 hash.');
+        writeDb(dbObj);
+      }
+
+      return dbObj;
     }
   } catch (err) {
     console.error('[Server] Read db.json error, resetting to defaults:', err.message);
@@ -288,7 +322,7 @@ function validateSettings(inputSettings) {
     }
   }
 
-  // emergencyPassword: local break-glass password (sensitive)
+  // emergencyPassword: local break-glass password (sensitive — NEVER store plaintext, PBKDF2-SHA512 only)
   if (inputSettings.emergencyPassword !== undefined) {
     const val = String(inputSettings.emergencyPassword).trim();
     if (val && val !== '***') {
@@ -297,11 +331,22 @@ function validateSettings(inputSettings) {
       } else if (val.length > 64) {
         errors.push('emergencyPassword must not exceed 64 characters');
       } else {
-        cleanSettings.emergencyPassword = val;
         const salt = crypto.randomBytes(16).toString('hex');
         cleanSettings.emergencyPasswordSalt = salt;
         cleanSettings.emergencyPasswordHash = hashPassword(val, salt);
       }
+    }
+  }
+
+  // dashboardShareKey: key for public TV/Wallboard ViewOnly share links (BUG-005)
+  if (inputSettings.dashboardShareKey !== undefined) {
+    const val = String(inputSettings.dashboardShareKey).trim();
+    if (!val) {
+      cleanSettings.dashboardShareKey = 'readonly';
+    } else if (val.length > 64 || /[\s\r\n]/.test(val)) {
+      errors.push('dashboardShareKey must be 1-64 characters without spaces');
+    } else {
+      cleanSettings.dashboardShareKey = val;
     }
   }
 
@@ -321,8 +366,8 @@ function validateSettings(inputSettings) {
 }
 
 // Sanitize DB payload for frontend consumption
-// Strips plaintext SNMP communities and masks sensitive credentials
-function sanitizeDbForFrontend(data, userRole = 'Viewer') {
+// Strips plaintext SNMP communities, masks sensitive credentials, and scopes down ViewOnly shared sessions
+function sanitizeDbForFrontend(data, userRole = 'Viewer', { isShared = false } = {}) {
   if (!data || typeof data !== 'object') return data;
   const copy = JSON.parse(JSON.stringify(data));
 
@@ -343,7 +388,25 @@ function sanitizeDbForFrontend(data, userRole = 'Viewer') {
     });
   }
 
-  // 2. Protect sensitive settings
+  // 2. Shared ViewOnly (TV Wallboard) minimal safe projection (BUG-005)
+  if (isShared) {
+    const rawSettings = copy.settings && typeof copy.settings === 'object' ? copy.settings : {};
+    return {
+      devices: Array.isArray(copy.devices) ? copy.devices : [],
+      sites: Array.isArray(copy.sites) ? copy.sites : [],
+      deletedIps: Array.isArray(copy.deletedIps) ? copy.deletedIps : [],
+      settings: {
+        orgName: rawSettings.orgName || 'Enterprise Network Monitoring Platform',
+        wanInterface: rawSettings.wanInterface || '',
+        refreshInterval: rawSettings.refreshInterval || 10,
+        enableAutoRefresh: rawSettings.enableAutoRefresh !== false,
+        theme: rawSettings.theme || 'dark',
+      },
+      updatedAt: copy.updatedAt || new Date().toISOString(),
+    };
+  }
+
+  // 3. Protect sensitive settings for authenticated sessions
   if (copy.settings && typeof copy.settings === 'object') {
     const hasComm = !!copy.settings.defaultCommunity;
     const hasLineToken = !!copy.settings.lineChannelToken;
@@ -358,15 +421,17 @@ function sanitizeDbForFrontend(data, userRole = 'Viewer') {
     copy.settings.lineChannelToken = hasLineToken ? '***' : '';
     copy.settings.lineTargetId = hasLineTarget ? '***' : '';
 
-    // Emergency authentication credentials - Admin only!
+    // Emergency authentication credentials & share key - Admin only!
     if (userRole === 'Admin') {
       copy.settings.emergencyUsername = copy.settings.emergencyUsername || 'emergency';
       copy.settings.emergencyPassword = '***';
       copy.settings.hasEmergencyAuth = Boolean(copy.settings.emergencyPasswordHash || copy.settings.emergencyPassword);
+      copy.settings.dashboardShareKey = copy.settings.dashboardShareKey || 'readonly';
     } else {
       delete copy.settings.emergencyUsername;
       delete copy.settings.emergencyPassword;
       delete copy.settings.hasEmergencyAuth;
+      delete copy.settings.dashboardShareKey;
     }
 
     // Prevent password hash or salt exposure
@@ -384,11 +449,27 @@ function sanitizeDbForFrontend(data, userRole = 'Viewer') {
 function applySettingsUpdate(db, cleanSettings = {}) {
   const prev = db.settings || {};
   const next = { ...prev, ...cleanSettings };
+  // Always strip plaintext emergencyPassword once hashed credentials exist (BUG-002)
+  if (next.emergencyPasswordHash) {
+    delete next.emergencyPassword;
+  }
   const snmpChanged =
     prev.defaultCommunity !== next.defaultCommunity ||
     prev.defaultModule !== next.defaultModule ||
     prev.prometheusUrl !== next.prometheusUrl;
   const pollerChanged = prev.refreshInterval !== next.refreshInterval;
+
+  // If dashboardShareKey rotated, immediately revoke existing shared wallboard sessions (BUG-005)
+  if (
+    cleanSettings.dashboardShareKey !== undefined &&
+    (prev.dashboardShareKey || 'readonly') !== (next.dashboardShareKey || 'readonly')
+  ) {
+    for (const [tok, sess] of sessions.entries()) {
+      if (sess && sess.isShared) {
+        sessions.delete(tok);
+      }
+    }
+  }
 
   if (cleanSettings.defaultCommunity !== undefined && Array.isArray(db.devices)) {
     const prevComm = String(prev.defaultCommunity || 'public').trim();
@@ -505,28 +586,14 @@ function getSessionFromReq(req) {
     } catch {}
   }
 
-  // 4. Query string share parameter for guest read-only access (GET requests only)
-  if (!token && req.url) {
-    try {
-      const parsedUrl = new URL(req.url, `http://${req.headers?.host || 'localhost'}`);
-      const shareVal = parsedUrl.searchParams.get('share');
-      if ((shareVal === 'readonly' || shareVal === 'true') && req.method === 'GET') {
-        return {
-          username: 'public_viewer',
-          name: 'Read-Only Viewer',
-          role: 'Viewer',
-          isShared: true,
-          isEmergency: false,
-          expires: Date.now() + SESSION_EXPIRY
-        };
-      }
-    } catch {}
-  }
+  // Note (BUG-005): Do NOT create virtual sessions from ?share=readonly query parameters.
+  // Public TV Wallboard ViewOnly access must authenticate via POST /api/auth/share-session
+  // and receive a scoped HttpOnly nm_session cookie.
 
   if (!token) return null;
   const session = sessions.get(token);
   if (session && session.expires > Date.now()) {
-    session.expires = Date.now() + SESSION_EXPIRY; // rolling session
+    session.expires = Date.now() + (session.isShared ? 30 * 24 * 60 * 60 * 1000 : SESSION_EXPIRY); // rolling session
     return session;
   }
   if (session) sessions.delete(token);
@@ -536,10 +603,92 @@ function getSessionFromReq(req) {
 const checkSession = getSessionFromReq;
 const getSession = checkSession;
 
+// Strict Read-Only Allowlist for Shared Dashboard ViewOnly Sessions (BUG-005)
+const SHARED_PROMETHEUS_ALLOWED_METRICS = [
+  'up',
+  'probe_success',
+  'probe_duration_seconds',
+  'sysName',
+  'sysUpTime',
+  'hwEntityCpuUsage',
+  'cpmCPUTotal5minRev',
+  'rlCpuUtilDuringLast5Minutes',
+  'hpSwitchCpuStat',
+  'hrProcessorLoad',
+  'snAgGblDynMemUtil',
+  'hwEntityMemUsage',
+  'cpmCPUMemoryUsed',
+  'cpmCPUMemoryFree',
+  'ciscoMemoryPoolUsed',
+  'ciscoMemoryPoolFree',
+  'hpSwitchMemoryAllocated',
+  'hpSwitchMemoryTotal',
+  'hrStorageUsed',
+  'hrStorageSize',
+  'ifHCInOctets',
+  'ifHCOutOctets',
+  'ifInOctets',
+  'ifOutOctets',
+];
+
+function isAllowedSharedPrometheusQuery(queryStr) {
+  const q = String(queryStr || '').trim();
+  if (!q || q.length > 2048) return false;
+  // Must reference at least one allowed dashboard telemetry metric and must not contain admin/destructive tokens
+  return SHARED_PROMETHEUS_ALLOWED_METRICS.some((m) => q.includes(m));
+}
+
+function isAllowedForSharedSession(req) {
+  if (!req || !req.url) return false;
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url, `http://${req.headers?.host || 'localhost'}`);
+  } catch {
+    return false;
+  }
+  const pathname = parsedUrl.pathname;
+  const method = (req.method || 'GET').toUpperCase();
+
+  if (method === 'POST' && pathname === '/api/auth/logout') return true;
+  if (method !== 'GET') return false;
+
+  const allowedGetPaths = new Set([
+    '/api/auth/me',
+    '/api/storage',
+    '/api/storage/all',
+    '/api/storage/device_performance',
+    '/api/storage/devices/performance',
+    '/api/devices/performance',
+    '/api/storage/stream/traffic',
+    '/api/traffic',
+    '/api/traffic/latest',
+    '/api/storage/stream/alerts',
+    '/api/alerts/active',
+  ]);
+
+  if (allowedGetPaths.has(pathname)) return true;
+
+  if (pathname === '/api/prometheus/api/v1/query') {
+    const queryParam = parsedUrl.searchParams.get('query');
+    return isAllowedSharedPrometheusQuery(queryParam);
+  }
+
+  return false;
+}
+
 // Unified Authentication & RBAC Middleware
 function requireAuth(req, res, { allowUnconfigured = false } = {}) {
   const session = getSessionFromReq(req);
   if (session) {
+    if (session.isShared && !isAllowedForSharedSession(req)) {
+      sendJson(res, 403, {
+        success: false,
+        ok: false,
+        error: 'Forbidden. Shared Dashboard ViewOnly sessions are restricted to read-only dashboard telemetry.',
+        code: 'FORBIDDEN_SHARED_SCOPE'
+      });
+      return null;
+    }
     req.user = session;
     return session;
   }
@@ -565,6 +714,15 @@ function requireRole(req, res, allowedRoles = [], options = {}) {
     const session = requireAuth(req, res, options);
     if (!session) return false;
   }
+  if (req.user.isShared) {
+    sendJson(res, 403, {
+      success: false,
+      ok: false,
+      error: 'Forbidden. Shared Dashboard ViewOnly session cannot perform this action.',
+      code: 'FORBIDDEN_SHARED_SCOPE'
+    });
+    return false;
+  }
   if (!allowedRoles.includes(req.user.role)) {
     sendJson(res, 403, {
       success: false,
@@ -577,63 +735,16 @@ function requireRole(req, res, allowedRoles = [], options = {}) {
   return true;
 }
 
+// Editor-level roles (aligned with AuthContext.jsx: Editor, Operator, Admin — BUG-015)
+const EDITOR_ROLES = ['Editor', 'Operator', 'Admin'];
+
 function requireEditor(req, res, options = {}) {
-  return requireRole(req, res, ['Editor', 'Admin'], options);
+  return requireRole(req, res, EDITOR_ROLES, options);
 }
 
 function requireAdmin(req, res, options = {}) {
   return requireRole(req, res, ['Admin'], options);
 }
-
-// Rate Limiter for Login Attempts (Max 5 failed attempts per 5 minutes per IP)
-const loginAttemptsMap = new Map();
-const LOGIN_RATE_LIMIT_WINDOW = 5 * 60 * 1000; // 5 minutes
-const MAX_FAILED_LOGIN_ATTEMPTS = 5;
-
-function getClientIp(req) {
-  const forwarded = req.headers && req.headers['x-forwarded-for'];
-  if (forwarded) {
-    return String(forwarded).split(',')[0].trim();
-  }
-  return req.socket?.remoteAddress || '127.0.0.1';
-}
-
-function checkLoginRateLimit(ip) {
-  const now = Date.now();
-  const record = loginAttemptsMap.get(ip);
-  if (!record) return { allowed: true, remaining: MAX_FAILED_LOGIN_ATTEMPTS };
-
-  if (now - record.firstAttemptTime > LOGIN_RATE_LIMIT_WINDOW) {
-    loginAttemptsMap.delete(ip);
-    return { allowed: true, remaining: MAX_FAILED_LOGIN_ATTEMPTS };
-  }
-
-  if (record.failedCount >= MAX_FAILED_LOGIN_ATTEMPTS) {
-    const retryAfter = Math.ceil((record.firstAttemptTime + LOGIN_RATE_LIMIT_WINDOW - now) / 1000);
-    return { allowed: false, retryAfter: Math.max(1, retryAfter) };
-  }
-
-  return { allowed: true, remaining: MAX_FAILED_LOGIN_ATTEMPTS - record.failedCount };
-}
-
-function recordFailedLogin(ip) {
-  const now = Date.now();
-  const record = loginAttemptsMap.get(ip);
-  if (!record || (now - record.firstAttemptTime > LOGIN_RATE_LIMIT_WINDOW)) {
-    loginAttemptsMap.set(ip, { failedCount: 1, firstAttemptTime: now });
-  } else {
-    record.failedCount += 1;
-  }
-}
-
-function recordSuccessfulLogin(ip) {
-  loginAttemptsMap.delete(ip);
-}
-
-// Rate Limiter for Prometheus & Analytics queries (Max 60 queries per minute per IP)
-const queryRateLimitMap = new Map();
-const QUERY_RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
-const MAX_QUERIES_PER_MINUTE = 60;
 
 // Short-TTL In-Memory Cache & Request Coalescing for Prometheus Proxy GET Queries
 // Prevents duplicate upstream Prometheus load and rate-limit exhaustion when multiple
@@ -641,22 +752,8 @@ const MAX_QUERIES_PER_MINUTE = 60;
 const promProxyCache = new Map();
 const promProxyInFlight = new Map();
 const PROM_PROXY_CACHE_TTL_MS = 3000;
+const PROM_PROXY_ERROR_CACHE_TTL_MS = 4000; // Negative cache on 502 upstream errors (BUG-013)
 const PROM_PROXY_CACHE_MAX_ENTRIES = 200;
-
-function checkQueryRateLimit(identifier) {
-  const now = Date.now();
-  const record = queryRateLimitMap.get(identifier);
-  if (!record || (now - record.firstTime > QUERY_RATE_LIMIT_WINDOW)) {
-    queryRateLimitMap.set(identifier, { count: 1, firstTime: now });
-    return { allowed: true, remaining: MAX_QUERIES_PER_MINUTE - 1 };
-  }
-  if (record.count >= MAX_QUERIES_PER_MINUTE) {
-    const retryAfter = Math.ceil((record.firstTime + QUERY_RATE_LIMIT_WINDOW - now) / 1000);
-    return { allowed: false, retryAfter: Math.max(1, retryAfter) };
-  }
-  record.count += 1;
-  return { allowed: true, remaining: MAX_QUERIES_PER_MINUTE - record.count };
-}
 
 // Emergency Break-Glass Authentication Helper
 function verifyEmergencyCredentials(username, password, dbSettings = {}) {
@@ -1465,16 +1562,39 @@ function savePerfHistory() {
   }
 }
 
+function purgeDeletedDeviceTelemetry(ips = []) {
+  if (!Array.isArray(ips) || ips.length === 0) return;
+  let dirty = false;
+  ips.forEach((rawIp) => {
+    const ip = String(rawIp || '').trim();
+    if (!ip) return;
+    if (Object.prototype.hasOwnProperty.call(devicePerfCache, ip)) {
+      delete devicePerfCache[ip];
+    }
+    if (Object.prototype.hasOwnProperty.call(devicePerfHistory, ip)) {
+      delete devicePerfHistory[ip];
+      dirty = true;
+    }
+  });
+  if (dirty) {
+    savePerfHistory();
+  }
+}
+
 /**
  * Synthesizes Prometheus Range Query format from NetMonitor's real SNMP telemetry history.
  * Used when Prometheus TSDB has 0 series for CPU/Memory (e.g. due to if_mib or Catalyst SMB switches).
+ * Filters strictly to active devices so deleted devices never linger in Analytics (BUG-011).
  */
 function synthesizePerfHistorySeries(isCpu, startSec, endSec) {
   const startMs = startSec * 1000;
   const endMs = endSec * 1000;
   const result = [];
+  const db = readDb();
+  const activeIpSet = new Set(getActiveDevices(db).map(d => String(d.ip || '').trim()).filter(Boolean));
 
   for (const [ip, points] of Object.entries(devicePerfHistory)) {
+    if (!activeIpSet.has(ip)) continue;
     if (!Array.isArray(points) || points.length === 0) continue;
 
     let inWindow = points.filter(p => p && p.t >= startMs && p.t <= endMs);
@@ -2174,10 +2294,19 @@ function generateTargetsYaml(activeDevices, defaultSettings = {}, sites = []) {
     });
   }
 
+  // Helper to sanitize YAML single-quoted scalar values against newline/control-char injection (BUG-007)
+  const sanitizeYamlScalar = (val) =>
+    String(val ?? '')
+      .replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ')
+      .replace(/['"\\]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   // 1. Blackbox ICMP YAML (Requirement 6: only targets for ICMP)
   let blackboxYaml = `# Auto-generated by NetMonitor Backend Server\n# Job: blackbox-icmp\n- targets:\n`;
   activeDevices.forEach(d => {
-    blackboxYaml += `    - '${d.ip.trim()}'\n`;
+    const safeIp = sanitizeYamlScalar(d.ip);
+    if (safeIp) blackboxYaml += `    - '${safeIp}'\n`;
   });
   blackboxYaml += `  labels:\n    job: 'blackbox-icmp'\n    module: 'icmp'\n`;
 
@@ -2187,7 +2316,7 @@ function generateTargetsYaml(activeDevices, defaultSettings = {}, sites = []) {
   const defaultComm = (defaultSettings.defaultCommunity || 'public').trim();
 
   activeDevices.forEach(d => {
-    const ip = d.ip.trim();
+    const ip = sanitizeYamlScalar(d.ip);
     // Use central SNMP mapping engine (eliminates phantom modules & maps community to auth profiles)
     const resolvedMod = resolveDeviceModule(d, defaultMod);
     const SUPPORTED_SNMP_MODULES = [
@@ -2201,16 +2330,16 @@ function generateTargetsYaml(activeDevices, defaultSettings = {}, sites = []) {
       'synology',
       'apcups'
     ];
-    const mod = SUPPORTED_SNMP_MODULES.includes(resolvedMod) ? resolvedMod : 'if_mib';
+    const mod = sanitizeYamlScalar(SUPPORTED_SNMP_MODULES.includes(resolvedMod) ? resolvedMod : 'if_mib');
     const comm = (d.community && d.community !== '***' ? d.community : defaultComm).trim();
-    const auth = resolveAuthProfile(comm);
-    const safeName = (d.name || ip).replace(/['"\\]/g, '');
-    const safeType = (d.type || 'switch').replace(/['"\\]/g, '');
-    const safeVendor = (d.vendor || '').replace(/['"\\]/g, '');
-    const safeLocation = (d.location || '').replace(/['"\\]/g, '');
+    const auth = sanitizeYamlScalar(resolveAuthProfile(comm));
+    const safeName = sanitizeYamlScalar(d.name || ip);
+    const safeType = sanitizeYamlScalar(d.type || 'switch');
+    const safeVendor = sanitizeYamlScalar(d.vendor || '');
+    const safeLocation = sanitizeYamlScalar(d.location || '');
     const matchedSite = d.siteId ? siteMap.get(String(d.siteId)) : null;
-    const safeSiteId = matchedSite ? String(matchedSite.id).replace(/['"\\]/g, '') : '';
-    const safeSiteName = matchedSite ? String(matchedSite.code || matchedSite.name || '').replace(/['"\\]/g, '') : '';
+    const safeSiteId = matchedSite ? sanitizeYamlScalar(matchedSite.id) : '';
+    const safeSiteName = matchedSite ? sanitizeYamlScalar(matchedSite.code || matchedSite.name || '') : '';
 
     snmpYaml += `- targets:\n    - '${ip}'\n`;
     snmpYaml += `  labels:\n`;
@@ -2977,41 +3106,134 @@ const server = http.createServer(async (req, res) => {
         success: true,
         message: 'Platform initialized successfully',
         user: { username: adminUser, role: 'Admin', name: 'Administrator' },
-        settings: db.settings
+        settings: sanitizeDbForFrontend(db, 'Admin').settings
       }));
     } catch (err) {
+      if (err && err.message === 'Invalid JSON payload') {
+        return sendJson(res, 400, { success: false, error: 'Invalid JSON payload' });
+      }
       console.error('[Server] Setup complete error:', err);
       return sendJson(res, 500, { success: false, error: err.message });
     }
   }
 
+  // Backend Connection Tester for SetupWizard (BUG-016: avoids direct browser fetch to :9090 CORS errors)
+  if (pathname === '/api/setup/test-connection' && req.method === 'POST') {
+    const db = readDb();
+    const isAlreadyConfigured = Boolean(db.settings && db.settings.isConfigured === true);
+    if (isAlreadyConfigured && !requireAdmin(req, res)) return;
+    try {
+      const body = await parseBody(req);
+      const targetType = String(body.type || 'prometheus').toLowerCase();
+      const rawUrl = String(body.url || '').trim().replace(/\/+$/, '');
+      if (!rawUrl || !/^https?:\/\/.+/i.test(rawUrl)) {
+        return sendJson(res, 400, { ok: false, error: 'Valid HTTP/HTTPS URL is required' });
+      }
+      const probePath = targetType === 'grafana' ? '/api/health' : '/api/v1/query?query=up';
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      try {
+        const pRes = await fetch(`${rawUrl}${probePath}`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (pRes.ok) {
+          return sendJson(res, 200, {
+            ok: true,
+            status: pRes.status,
+            message: `Connected successfully to ${targetType === 'grafana' ? 'Grafana' : 'Prometheus'} API`
+          });
+        }
+        return sendJson(res, 200, {
+          ok: false,
+          status: pRes.status,
+          message: `${targetType === 'grafana' ? 'Grafana' : 'Prometheus'} responded with HTTP ${pRes.status}`
+        });
+      } catch (fetchErr) {
+        clearTimeout(timeoutId);
+        return sendJson(res, 200, {
+          ok: false,
+          message: `Unable to reach ${targetType === 'grafana' ? 'Grafana' : 'Prometheus'}: ${fetchErr.message}`
+        });
+      }
+    } catch (err) {
+      const code = err?.message === 'Invalid JSON payload' ? 400 : 500;
+      return sendJson(res, code, { ok: false, error: err.message });
+    }
+  }
+
+  // Public Auth Server Health Check for LoginPage (BUG-016: real Grafana status instead of hardcoded Online)
+  if (pathname === '/api/auth/status' && req.method === 'GET') {
+    const db = readDb();
+    const settings = db.settings || {};
+    const grafanaUrl = (settings.grafanaUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+    let grafanaOnline = false;
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const gRes = await fetch(`${grafanaUrl}/api/health`, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      grafanaOnline = gRes.ok;
+    } catch {
+      grafanaOnline = false;
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      grafana: {
+        online: grafanaOnline,
+        status: grafanaOnline ? 'Online' : 'Unreachable',
+        url: grafanaUrl,
+      },
+      emergencyAvailable: Boolean(settings.emergencyPasswordHash || process.env.EMERGENCY_PASSWORD),
+    });
+  }
+
   // 1. Auth Endpoints
   if (pathname === '/api/auth/login' && req.method === 'POST') {
     const clientIp = getClientIp(req);
-    const rateCheck = checkLoginRateLimit(clientIp);
-    if (!rateCheck.allowed) {
+    const ipRateCheck = checkLoginRateLimit(clientIp);
+    if (!ipRateCheck.allowed) {
       res.writeHead(429, {
         'Content-Type': 'application/json; charset=utf-8',
-        'Retry-After': String(rateCheck.retryAfter),
+        'Retry-After': String(ipRateCheck.retryAfter),
       });
       return res.end(JSON.stringify({
         success: false,
-        error: `Too many failed login attempts. Please try again after ${rateCheck.retryAfter} seconds.`,
-        retryAfter: rateCheck.retryAfter
+        error: `Too many failed login attempts. Please try again after ${ipRateCheck.retryAfter} seconds.`,
+        retryAfter: ipRateCheck.retryAfter
+      }));
+    }
+
+    let body;
+    try {
+      body = await parseBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { success: false, error: err.message || 'Invalid JSON payload' });
+    }
+
+    const { username, password, isEmergency } = body || {};
+    const inputUser = String(username || '').trim();
+
+    if (!inputUser || !password) {
+      recordFailedLogin(clientIp, inputUser);
+      return sendJson(res, 400, { success: false, error: 'Missing credentials' });
+    }
+
+    // Per-username + per-IP rate limit check (BUG-014)
+    const userRateCheck = checkLoginRateLimit(clientIp, inputUser);
+    if (!userRateCheck.allowed) {
+      res.writeHead(429, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Retry-After': String(userRateCheck.retryAfter),
+      });
+      return res.end(JSON.stringify({
+        success: false,
+        error: `Too many failed login attempts. Please try again after ${userRateCheck.retryAfter} seconds.`,
+        retryAfter: userRateCheck.retryAfter
       }));
     }
 
     try {
-      const body = await parseBody(req);
-      const { username, password, isEmergency } = body;
-      if (!username || !password) {
-        recordFailedLogin(clientIp);
-        return sendJson(res, 400, { success: false, error: 'Missing credentials' });
-      }
-
       const db = readDb();
       const settings = db.settings || {};
-      const inputUser = String(username).trim();
       const lowerUser = inputUser.toLowerCase();
       const secureFlag = (req.headers && (req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted)) ? '; Secure' : '';
 
@@ -3019,7 +3241,7 @@ const server = http.createServer(async (req, res) => {
       const isExplicitEmergency = isEmergency === true || lowerUser === 'emergency' || lowerUser === 'localadmin';
       if (isExplicitEmergency) {
         if (verifyEmergencyCredentials(inputUser, password, settings)) {
-          recordSuccessfulLogin(clientIp);
+          recordSuccessfulLogin(clientIp, inputUser);
           const token = crypto.randomBytes(32).toString('hex');
           sessions.set(token, {
             username: inputUser,
@@ -3038,7 +3260,7 @@ const server = http.createServer(async (req, res) => {
             message: 'เข้าสู่ระบบฉุกเฉิน (Emergency Break-Glass) สำเร็จ'
           }));
         } else {
-          recordFailedLogin(clientIp);
+          recordFailedLogin(clientIp, inputUser);
           return sendJson(res, 401, {
             success: false,
             error: 'รหัสผ่านเข้าสู่ระบบฉุกเฉิน (Emergency Break-Glass) ไม่ถูกต้อง'
@@ -3062,7 +3284,7 @@ const server = http.createServer(async (req, res) => {
       } catch (e) {
         // Grafana unreachable / down / timed out: check if credentials match emergency fallback!
         if (verifyEmergencyCredentials(inputUser, password, settings)) {
-          recordSuccessfulLogin(clientIp);
+          recordSuccessfulLogin(clientIp, inputUser);
           const token = crypto.randomBytes(32).toString('hex');
           sessions.set(token, {
             username: inputUser,
@@ -3082,7 +3304,7 @@ const server = http.createServer(async (req, res) => {
           }));
         }
 
-        recordFailedLogin(clientIp);
+        recordFailedLogin(clientIp, inputUser);
         return sendJson(res, 502, {
           success: false,
           error: 'ไม่สามารถเชื่อมต่อกับ Grafana Server ได้ (คุณสามารถคลิก "เข้าสู่ระบบฉุกเฉิน" เพื่อเข้าจัดการระบบได้)',
@@ -3093,7 +3315,7 @@ const server = http.createServer(async (req, res) => {
       if (userRes.status === 401 || userRes.status === 403) {
         // If Grafana rejects, also check if credentials match emergency credentials
         if (verifyEmergencyCredentials(inputUser, password, settings)) {
-          recordSuccessfulLogin(clientIp);
+          recordSuccessfulLogin(clientIp, inputUser);
           const token = crypto.randomBytes(32).toString('hex');
           sessions.set(token, {
             username: inputUser,
@@ -3111,13 +3333,13 @@ const server = http.createServer(async (req, res) => {
             user: { username: inputUser, role: 'Admin', name: 'Emergency Administrator', isEmergency: true }
           }));
         }
-        recordFailedLogin(clientIp);
+        recordFailedLogin(clientIp, inputUser);
         return sendJson(res, 401, { success: false, error: 'Invalid credentials' });
       }
 
       if (!userRes.ok) {
         if (verifyEmergencyCredentials(inputUser, password, settings)) {
-          recordSuccessfulLogin(clientIp);
+          recordSuccessfulLogin(clientIp, inputUser);
           const token = crypto.randomBytes(32).toString('hex');
           sessions.set(token, {
             username: inputUser,
@@ -3135,14 +3357,14 @@ const server = http.createServer(async (req, res) => {
             user: { username: inputUser, role: 'Admin', name: 'Emergency Administrator', isEmergency: true }
           }));
         }
-        recordFailedLogin(clientIp);
+        recordFailedLogin(clientIp, inputUser);
         return sendJson(res, 500, { success: false, error: 'Grafana error' });
       }
 
       const userData = await userRes.json();
       const isAnon = !userData.login || userData.login.toLowerCase() === 'anonymous';
       if (isAnon) {
-        recordFailedLogin(clientIp);
+        recordFailedLogin(clientIp, inputUser);
         return sendJson(res, 401, { success: false, error: 'Invalid credentials (Anonymous)' });
       }
 
@@ -3160,7 +3382,7 @@ const server = http.createServer(async (req, res) => {
         } catch (e) {}
       }
 
-      recordSuccessfulLogin(clientIp);
+      recordSuccessfulLogin(clientIp, inputUser);
       const token = crypto.randomBytes(32).toString('hex');
       sessions.set(token, {
         username: userData.login,
@@ -3176,7 +3398,7 @@ const server = http.createServer(async (req, res) => {
       });
       return res.end(JSON.stringify({ success: true, user: { username: userData.login, role, name: userData.name || userData.login, isEmergency: false } }));
     } catch (err) {
-      recordFailedLogin(clientIp);
+      recordFailedLogin(clientIp, inputUser);
       return sendJson(res, 500, { success: false, error: err.message });
     }
   }
@@ -3201,18 +3423,19 @@ const server = http.createServer(async (req, res) => {
       let shareKey = 'readonly';
       if (req.method === 'POST') {
         const body = await parseBody(req);
-        if (body?.shareKey) shareKey = String(body.shareKey).trim();
+        if (body && body.shareKey !== undefined) shareKey = String(body.shareKey).trim();
       } else {
         const parsedUrl = new URL(req.url, `http://${req.headers?.host || 'localhost'}`);
-        if (parsedUrl.searchParams.get('key')) shareKey = parsedUrl.searchParams.get('key').trim();
-        if (parsedUrl.searchParams.get('share')) shareKey = parsedUrl.searchParams.get('share').trim();
+        if (parsedUrl.searchParams.has('key')) shareKey = (parsedUrl.searchParams.get('key') || '').trim();
+        if (parsedUrl.searchParams.has('share')) shareKey = (parsedUrl.searchParams.get('share') || '').trim();
       }
 
       const db = readDb();
       const settings = db.settings || {};
-      const configuredShareKey = settings.dashboardShareKey || 'readonly';
+      const configuredShareKey = String(settings.dashboardShareKey || 'readonly').trim() || 'readonly';
 
-      if (shareKey !== configuredShareKey && shareKey !== 'readonly') {
+      // BUG-005: Strictly enforce configuredShareKey so Admin can revoke 'readonly' by rotating dashboardShareKey
+      if (!shareKey || shareKey !== configuredShareKey) {
         return sendJson(res, 403, {
           success: false,
           error: 'รหัส Share Link ไม่ถูกต้อง หรือถูกยกเลิกแล้ว',
@@ -3249,6 +3472,9 @@ const server = http.createServer(async (req, res) => {
         }
       }));
     } catch (err) {
+      if (err && err.message === 'Invalid JSON payload') {
+        return sendJson(res, 400, { success: false, error: 'Invalid JSON payload' });
+      }
       console.error('[Server] Share session error:', err);
       return sendJson(res, 500, { success: false, error: err.message });
     }
@@ -3341,6 +3567,24 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  // POST /api/prometheus/sync-targets & /api/targets/sync (BUG-004 & BUG-010: placed BEFORE /api/prometheus/ proxy, POST-only + requireEditor)
+  if (pathname === '/api/prometheus/sync-targets' || pathname === '/api/targets/sync') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return sendJson(res, 405, { ok: false, error: 'Method Not Allowed. Use POST.' });
+    }
+    if (!requireEditor(req, res)) return;
+    try {
+      await syncPrometheusTargets({ reason: 'manual_api_trigger' });
+      const db = readDb();
+      const activeDevices = getActiveDevices(db);
+      const { targetCount } = generateTargetsYaml(activeDevices, db.settings || {}, db.sites || []);
+      return sendJson(res, 200, { ok: true, message: 'Prometheus targets synchronized successfully', targetCount });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+
   // Prometheus Proxy endpoint (for remote client UI access without CORS / local port issues)
   if (pathname === '/api/prometheus' || pathname.startsWith('/api/prometheus/')) {
     const session = requireAuth(req, res, { allowUnconfigured: true });
@@ -3397,14 +3641,15 @@ const server = http.createServer(async (req, res) => {
     const promBase = (db.settings?.prometheusUrl || 'http://127.0.0.1:9090').replace(/\/+$/, '');
     const targetUrl = `${promBase}${subPath}${url.search}`;
 
-    // Short-TTL Cache & In-Flight Coalescing for GET requests (serves identical queries within 3s)
+    // Short-TTL Cache (including negative 502 error cache) & In-Flight Coalescing for GET requests (BUG-013)
     if (req.method === 'GET') {
       const cached = promProxyCache.get(targetUrl);
-      if (cached && (Date.now() - cached.timestamp) < PROM_PROXY_CACHE_TTL_MS) {
+      const ttl = cached && cached.status >= 500 ? PROM_PROXY_ERROR_CACHE_TTL_MS : PROM_PROXY_CACHE_TTL_MS;
+      if (cached && (Date.now() - cached.timestamp) < ttl) {
         res.writeHead(cached.status, {
           'Content-Type': cached.contentType,
           'Access-Control-Allow-Origin': '*',
-          'X-Proxy-Cache': 'HIT',
+          'X-Proxy-Cache': cached.status >= 500 ? 'NEGATIVE-HIT' : 'HIT',
         });
         return res.end(cached.bodyText);
       }
@@ -3427,12 +3672,14 @@ const server = http.createServer(async (req, res) => {
 
     // Rate limiting (Section 10 - evaluated on cache miss / upstream query)
     const clientIp = getClientIp(req);
-    const rateCheck = checkQueryRateLimit(clientIp);
+    const rateKey = session?.username ? `${clientIp}:${session.username}` : clientIp;
+    const rateCheck = checkQueryRateLimit(rateKey);
     if (!rateCheck.allowed) {
       res.setHeader('Retry-After', rateCheck.retryAfter);
       return sendJson(res, 429, {
         status: 'error',
-        error: 'Too Many Requests: Prometheus query rate limit exceeded (max 60 queries/min)'
+        error: `Too Many Requests: Prometheus query rate limit exceeded (max ${MAX_QUERIES_PER_MINUTE} queries/min)`,
+        retryAfter: rateCheck.retryAfter
       });
     }
 
@@ -3492,10 +3739,29 @@ const server = http.createServer(async (req, res) => {
       });
       return res.end(result.bodyText);
     } catch (err) {
-      return sendJson(res, 502, {
+      const errBody = JSON.stringify({
         status: 'error',
         error: `Prometheus proxy unreachable: ${err.message}`,
       });
+      // Short negative cache on upstream 502 so offline Prometheus doesn't exhaust rate limit (BUG-013)
+      if (req.method === 'GET') {
+        if (promProxyCache.size >= PROM_PROXY_CACHE_MAX_ENTRIES) {
+          const oldestKey = promProxyCache.keys().next().value;
+          if (oldestKey !== undefined) promProxyCache.delete(oldestKey);
+        }
+        promProxyCache.set(targetUrl, {
+          status: 502,
+          contentType: 'application/json; charset=utf-8',
+          bodyText: errBody,
+          timestamp: Date.now(),
+        });
+      }
+      res.writeHead(502, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'X-Proxy-Cache': 'NEGATIVE-MISS',
+      });
+      return res.end(errBody);
     }
   }
 
@@ -3522,12 +3788,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     const clientIp = getClientIp(req);
-    const rateCheck = checkQueryRateLimit(clientIp);
+    const rateKey = req.user?.username ? `${clientIp}:${req.user.username}` : clientIp;
+    const rateCheck = checkQueryRateLimit(rateKey);
     if (!rateCheck.allowed) {
       res.setHeader('Retry-After', rateCheck.retryAfter);
       return sendJson(res, 429, {
         ok: false,
-        error: 'Too Many Requests: Query rate limit exceeded (max 60 queries/min)'
+        error: `Too Many Requests: Query rate limit exceeded (max ${MAX_QUERIES_PER_MINUTE} queries/min)`,
+        retryAfter: rateCheck.retryAfter
       });
     }
 
@@ -3583,12 +3851,17 @@ const server = http.createServer(async (req, res) => {
 
       await updateDb(db => {
         db.devices = restoredDb.devices;
+        db.sites = Array.isArray(restoredDb.sites) ? restoredDb.sites : [];
         db.settings = restoredDb.settings;
         db.topology = restoredDb.topology;
         db.topologyPositions = restoredDb.topologyPositions;
         db.alerts = restoredDb.alerts;
+        if (restoredDb.alert_rules !== undefined) {
+          db.alert_rules = restoredDb.alert_rules;
+        }
         db.deletedIps = restoredDb.deletedIps;
       });
+      purgeDeletedDeviceTelemetry(restoredDb.deletedIps);
 
       schedulePrometheusSync('database_restored');
       restartBackendPollers();
@@ -3896,12 +4169,14 @@ const server = http.createServer(async (req, res) => {
 
       // Query Rate Limiting (Section 11)
       const clientIp = getClientIp(req);
-      const rateCheck = checkQueryRateLimit(clientIp);
+      const rateKey = session?.username ? `${clientIp}:${session.username}` : clientIp;
+      const rateCheck = checkQueryRateLimit(rateKey);
       if (!rateCheck.allowed) {
         res.setHeader('Retry-After', rateCheck.retryAfter);
         return sendJson(res, 429, {
           ok: false,
-          error: 'Too Many Requests: Analytics query rate limit exceeded (max 60 queries/min)'
+          error: `Too Many Requests: Analytics query rate limit exceeded (max ${MAX_QUERIES_PER_MINUTE} queries/min)`,
+          retryAfter: rateCheck.retryAfter
         });
       }
 
@@ -4109,7 +4384,7 @@ const server = http.createServer(async (req, res) => {
 
     // POST /api/storage/scan - Subnet Scanner
     if (req.method === 'POST' && pathname === '/api/storage/scan') {
-      if (req.user.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden. Editor or Admin only.' });
+      if (!requireEditor(req, res)) return;
       try {
         const body = await parseBody(req);
         const ipRange = body.ipRange || '';
@@ -4125,21 +4400,25 @@ const server = http.createServer(async (req, res) => {
         const results = await scanNetwork(ipRange, community, defaultModule);
         return sendJson(res, 200, { ok: true, data: results });
       } catch (err) {
+        const msg = String(err?.message || 'Scan failed');
+        if (msg.includes('too large') || msg.includes('512') || msg.includes('Invalid JSON') || msg.includes('Invalid IP')) {
+          return sendJson(res, 400, { ok: false, error: msg });
+        }
         console.error('[Server] Scan error:', err);
-        return sendJson(res, 500, { ok: false, error: err.message });
+        return sendJson(res, 500, { ok: false, error: msg });
       }
     }
 
     // GET all server storage state
     if (req.method === 'GET' && (pathname === '/api/storage' || pathname === '/api/storage/all')) {
       const db = readDb();
-      const safeDb = sanitizeDbForFrontend(db, req.user.role);
+      const safeDb = sanitizeDbForFrontend(db, req.user.role, { isShared: !!req.user?.isShared });
       return sendJson(res, 200, { ok: true, data: safeDb });
     }
 
     // POST /api/storage/all - Full Sync / Batch save
     if (req.method === 'POST' && (pathname === '/api/storage' || pathname === '/api/storage/all')) {
-      if (req.user?.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden. Editor or Admin only.' });
+      if (!requireEditor(req, res)) return;
       const body = await parseBody(req);
       let devicesOrSnmpChanged = false;
       let pollerChanged = false;
@@ -4185,6 +4464,9 @@ const server = http.createServer(async (req, res) => {
           }
         }
       });
+      if (Array.isArray(body.deletedIps) && body.deletedIps.length > 0) {
+        purgeDeletedDeviceTelemetry(body.deletedIps);
+      }
       if (devicesOrSnmpChanged) {
         schedulePrometheusSync('storage_batch_update');
       }
@@ -4192,7 +4474,7 @@ const server = http.createServer(async (req, res) => {
         restartBackendPollers();
       }
       const updatedDb = readDb();
-      const safeDb = sanitizeDbForFrontend(updatedDb, req.user.role);
+      const safeDb = sanitizeDbForFrontend(updatedDb, req.user.role, { isShared: !!req.user?.isShared });
       return sendJson(res, 200, { ok: true, message: 'Server database updated', data: safeDb });
     }
 
@@ -4203,7 +4485,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, sites: Array.isArray(db.sites) ? db.sites : [] });
       }
       if (req.method === 'POST' || req.method === 'PUT') {
-        if (req.user.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden. Editor or Admin only.' });
+        if (!requireEditor(req, res)) return;
         const body = await parseBody(req);
         const incomingSites = Array.isArray(body) ? body : (Array.isArray(body.sites) ? body.sites : null);
         if (!incomingSites) {
@@ -4241,7 +4523,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, devices: safeDb.devices });
       }
       if (req.method === 'POST' || req.method === 'PUT') {
-        if (req.user.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden. Editor or Admin only.' });
+        if (!requireEditor(req, res)) return;
         const body = await parseBody(req);
         const incomingDevices = Array.isArray(body) ? body : (Array.isArray(body.devices) ? body.devices : null);
         if (!incomingDevices) {
@@ -4254,8 +4536,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, count: incomingDevices.length, message: `Saved ${incomingDevices.length} devices to server` });
       }
       if (req.method === 'DELETE') {
-        if (req.user.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden. Editor or Admin only.' });
-        // Handle delete if needed
+        if (!requireEditor(req, res)) return;
+        res.setHeader('Allow', 'GET, POST, PUT');
+        return sendJson(res, 405, {
+          ok: false,
+          error: 'Method Not Allowed. Use POST /api/storage/devices and /api/storage/deleted-ips to remove devices.'
+        });
       }
     }
 
@@ -4302,9 +4588,11 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // GET / POST /api/topology and /api/storage/topology
+    // GET / POST /api/topology and /api/storage/topology (BUG-003: enforce Auth & RBAC directly)
     if (pathname === '/api/topology' || pathname === '/api/storage/topology') {
       if (req.method === 'GET') {
+        const session = requireAuth(req, res);
+        if (!session) return;
         const db = readDb();
         return sendJson(res, 200, {
           ok: true,
@@ -4313,7 +4601,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (req.method === 'POST' || req.method === 'PUT') {
-        if (req.user.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden.' });
+        if (!requireEditor(req, res)) return;
         const body = await parseBody(req);
         if (!body || typeof body !== 'object') {
           return sendJson(res, 400, { ok: false, error: 'Expected topology object or positions' });
@@ -4353,12 +4641,13 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, deletedIps: db.deletedIps });
       }
       if (req.method === 'POST' || req.method === 'PUT') {
-        if (req.user.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden. Editor or Admin only.' });
+        if (!requireEditor(req, res)) return;
         const body = await parseBody(req);
         const ips = Array.isArray(body) ? body : (Array.isArray(body.deletedIps) ? body.deletedIps : []);
         await updateDb(db => {
           db.deletedIps = ips;
         });
+        purgeDeletedDeviceTelemetry(ips);
         schedulePrometheusSync('deleted_ips_updated');
         return sendJson(res, 200, { ok: true, message: 'Saved deleted IPs to server' });
       }
@@ -4385,22 +4674,6 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // POST / GET /api/prometheus/sync-targets - Force manual synchronization of Prometheus targets & SNMP profiles
-    if ((pathname === '/api/prometheus/sync-targets' || pathname === '/api/targets/sync') && (req.method === 'POST' || req.method === 'GET')) {
-      if (req.user && req.user.role === 'Viewer') {
-        return sendJson(res, 403, { error: 'Forbidden. Editor or Admin only.' });
-      }
-      try {
-        await syncPrometheusTargets({ reason: 'manual_api_trigger' });
-        const db = readDb();
-        const activeDevices = getActiveDevices(db);
-        const { targetCount } = generateTargetsYaml(activeDevices, db.settings || {}, db.sites || []);
-        return sendJson(res, 200, { ok: true, message: 'Prometheus targets synchronized successfully', targetCount });
-      } catch (err) {
-        return sendJson(res, 500, { ok: false, error: err.message });
-      }
-    }
-
     // Dynamic fallback for any other /api/storage/:key (e.g. alert_history, alert_rules)
     if (pathname.startsWith('/api/storage/')) {
       const key = pathname.replace('/api/storage/', '');
@@ -4415,7 +4688,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (req.method === 'POST' || req.method === 'PUT') {
           if (key === 'settings') {
-            if (req.user.role !== 'Admin') return sendJson(res, 403, { error: 'Forbidden. Admin only.' });
+            if (!requireAdmin(req, res)) return;
             const body = await parseBody(req);
             const val = body.value !== undefined ? body.value : body;
             const validation = validateSettings(val);
@@ -4435,16 +4708,8 @@ const server = http.createServer(async (req, res) => {
             return sendJson(res, 200, { ok: true, message: `Saved settings to server`, data: safeDb.settings });
           }
 
-          if (key === 'alert_rules') {
-             // Admin and Editor can modify Alert Rules / Alert Settings
-             if (req.user.role !== 'Admin' && req.user.role !== 'Editor') return sendJson(res, 403, { error: 'Forbidden. Admin or Editor only.' });
-          } else if (key === 'alert_history' || key === 'alert_acknowledged_ids') {
-             // Editor can ack alerts
-             if (req.user.role === 'Viewer') return sendJson(res, 403, { error: 'Forbidden.' });
-          } else {
-             // For arbitrary keys, only Editor/Admin allowed
-             if (req.user.role !== 'Admin' && req.user.role !== 'Editor') return sendJson(res, 403, { error: 'Forbidden.' });
-          }
+          // All other storage write keys require Editor/Operator/Admin (BUG-015)
+          if (!requireEditor(req, res)) return;
 
           const body = await parseBody(req);
           const value = body.value !== undefined ? body.value : body;
@@ -4462,6 +4727,9 @@ const server = http.createServer(async (req, res) => {
     // 404 Not Found
     return sendJson(res, 404, { ok: false, error: 'Endpoint not found', path: pathname });
   } catch (err) {
+    if (err && err.message === 'Invalid JSON payload') {
+      return sendJson(res, 400, { ok: false, error: 'Invalid JSON payload' });
+    }
     console.error('[Server] Handler error:', err);
     return sendJson(res, 500, { ok: false, error: err.message || 'Internal server error' });
   }
@@ -4553,7 +4821,10 @@ if (require.main === module) {
 
 module.exports = {
   server,
+  readDb,
+  writeDb,
   validateSettings,
+  applySettingsUpdate,
   sanitizeDbForFrontend,
   verifyEmergencyCredentials,
   hashPassword,
@@ -4563,18 +4834,28 @@ module.exports = {
   requireEditor,
   requireAdmin,
   getSessionFromReq,
+  isAllowedForSharedSession,
+  getClientIp,
+  isTrustedProxyAddress,
   loginAttemptsMap,
+  loginUserAttemptsMap,
   restartBackendPollers,
   generateTargetsYaml,
   getActiveDevices,
   pollAlerts,
   pollPerf,
+  devicePerfCache,
+  devicePerfHistory,
+  synthesizePerfHistorySeries,
+  purgeDeletedDeviceTelemetry,
   crawlSwitchNeighbors,
   crawlTopologyLinks,
   analyticsServerCache,
   ANALYTICS_CACHE_TTL,
+  promProxyCache,
   queryRateLimitMap,
   checkQueryRateLimit,
+  MAX_QUERIES_PER_MINUTE,
   canWriteTargetDirectory,
   resolveTargetPaths,
   createDatabaseBackup,

@@ -16,9 +16,13 @@ function createDatabaseBackup(db, metadata = {}) {
   }
 
   const cleanDevices = Array.isArray(db.devices) ? JSON.parse(JSON.stringify(db.devices)) : [];
+  const cleanSites = Array.isArray(db.sites) ? JSON.parse(JSON.stringify(db.sites)) : [];
   const cleanSettings = db.settings ? JSON.parse(JSON.stringify(db.settings)) : {};
+  // Never export plaintext break-glass emergency password in backups (BUG-002)
+  delete cleanSettings.emergencyPassword;
   const cleanTopology = db.topology ? JSON.parse(JSON.stringify(db.topology)) : { nodes: [], edges: [], positions: {} };
   const cleanAlerts = Array.isArray(db.alerts) ? JSON.parse(JSON.stringify(db.alerts)) : [];
+  const cleanAlertRules = db.alert_rules ? JSON.parse(JSON.stringify(db.alert_rules)) : undefined;
   const cleanDeletedIps = Array.isArray(db.deletedIps) ? [...db.deletedIps] : [];
 
   // Exclude transient runtime states
@@ -31,9 +35,11 @@ function createDatabaseBackup(db, metadata = {}) {
     },
     data: {
       devices: cleanDevices,
+      sites: cleanSites,
       settings: cleanSettings,
       topology: cleanTopology,
       alerts: cleanAlerts,
+      ...(cleanAlertRules !== undefined ? { alert_rules: cleanAlertRules } : {}),
       deletedIps: cleanDeletedIps
     }
   };
@@ -77,16 +83,30 @@ function restoreDatabaseFromBackup(backupPayload, existingDb = {}) {
   }
 
   const restored = validation.cleanData;
+  const mergedSettings = {
+    ...(existingDb.settings || {}),
+    ...(restored.settings || {})
+  };
+  // Migrate or strip any legacy plaintext emergencyPassword during restore (BUG-002)
+  if (typeof mergedSettings.emergencyPassword === 'string' && mergedSettings.emergencyPassword.trim()) {
+    if (!mergedSettings.emergencyPasswordHash || !mergedSettings.emergencyPasswordSalt) {
+      const salt = crypto.randomBytes(16).toString('hex');
+      mergedSettings.emergencyPasswordSalt = salt;
+      mergedSettings.emergencyPasswordHash = crypto
+        .pbkdf2Sync(mergedSettings.emergencyPassword.trim(), salt, 100000, 64, 'sha512')
+        .toString('hex');
+    }
+  }
+  delete mergedSettings.emergencyPassword;
 
   return {
     devices: restored.devices || [],
-    settings: {
-      ...(existingDb.settings || {}),
-      ...(restored.settings || {})
-    },
+    sites: Array.isArray(restored.sites) ? restored.sites : (Array.isArray(existingDb.sites) ? existingDb.sites : []),
+    settings: mergedSettings,
     topology: restored.topology || { nodes: [], edges: [], positions: {} },
     topologyPositions: restored.topology?.positions || existingDb.topologyPositions || {},
     alerts: restored.alerts || [],
+    alert_rules: restored.alert_rules !== undefined ? restored.alert_rules : existingDb.alert_rules,
     deletedIps: restored.deletedIps || []
   };
 }

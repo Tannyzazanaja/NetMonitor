@@ -49,12 +49,18 @@ export function SetupWizard({ onComplete }) {
     setIsTesting(true);
     setTestResult(null);
     try {
-      const url = formData.prometheusUrl.replace(/\/+$/, '') + '/api/v1/query?query=up';
-      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-      if (res.ok) {
-        setTestResult({ ok: true, message: 'Connected successfully to Prometheus API' });
+      // Proxy test via Backend to avoid direct browser-to-:9090 CORS errors (BUG-016)
+      const res = await fetch('/api/setup/test-connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'prometheus', url: formData.prometheusUrl }),
+        signal: AbortSignal.timeout(6000),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setTestResult({ ok: true, message: data.message || 'Connected successfully to Prometheus API' });
       } else {
-        setTestResult({ ok: false, message: `Prometheus responded with HTTP ${res.status}` });
+        setTestResult({ ok: false, message: data.message || data.error || `Prometheus responded with HTTP ${res.status}` });
       }
     } catch (err) {
       setTestResult({ ok: false, message: `Unable to reach Prometheus: ${err.message}` });

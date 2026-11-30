@@ -29,7 +29,7 @@ const TopologyContext = createContext(null);
 export function TopologyProvider({ children }) {
   const { devices, scopedDevices, selectedSiteId } = useDevices();
   const { promClient } = useSettings();
-  const { canEdit } = useAuth();
+  const { canEdit, user } = useAuth();
 
   const devicesRef = useRef(devices);
   useEffect(() => {
@@ -280,9 +280,11 @@ export function TopologyProvider({ children }) {
   }, [promClient]);
 
   // Only refresh topology on initial mount, promClient change, or device inventory change
+  // Skip in Shared Dashboard ViewOnly mode so restricted topology/targets APIs are never queried (BUG-005)
   useEffect(() => {
+    if (user?.isShared) return;
     refreshTopology();
-  }, [refreshTopology, deviceKeys]);
+  }, [refreshTopology, deviceKeys, user?.isShared]);
 
   // Scope visible topology links to selected Site
   const visibleLinks = useMemo(() => {

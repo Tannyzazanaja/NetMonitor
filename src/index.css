@@ -103,7 +103,7 @@ body {
 }
 
 .app-container.collapsed-sidebar .main-content {
-  margin-left: 72px;
+  margin-left: 0;
 }
 
 .page-wrapper {
@@ -398,6 +398,22 @@ body {
 @keyframes slideInRight {
   from { opacity: 0; transform: translateX(30px); }
   to { opacity: 1; transform: translateX(0); }
+}
+
+@media (max-width: 640px) {
+  .toast-container {
+    top: 12px;
+    bottom: auto;
+    left: 12px;
+    right: 12px;
+  }
+  .toast {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+  }
 }
 
 
